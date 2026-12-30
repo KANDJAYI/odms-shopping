@@ -1,9 +1,5 @@
 export const SITE_NAME = "Odm's Shopping";
 
-/** Valeurs de livraison par défaut (surchargées par les Paramètres boutique en base). */
-export const DEFAULT_DELIVERY_FEE = 2000;
-export const DEFAULT_FREE_DELIVERY_THRESHOLD = 100_000;
-
 export const SITE_EMAIL = "odms-shopping@gmail.com";
 export const SITE_PHONE = "+241 62 57 37 48";
 export const WHATSAPP_NUMBER = "24162573748";
@@ -31,6 +27,7 @@ export const SOCIAL_LINKS = {
   tiktok: "https://www.tiktok.com/@odmsshopping",
   facebook: "https://www.facebook.com/odmsshopping",
   instagram: "https://www.instagram.com/odms.shopping",
+  maps: "https://maps.google.com/?q=Libreville,Gabon",
 } as const;
 
 /** Mots-clés SEO Gabon (marché + intentions d'achat locales). */
@@ -75,4 +72,10 @@ export const NAV_LINKS = [
   { label: "Boutique", href: "/boutique" },
   { label: "Nouveautés", href: "/nouveautes" },
   { label: "Promotions", href: "/promotions" },
+  { label: "Suivi commande", href: "/suivi-commande" },
+  { label: "Contact", href: "/contact" },
 ] as const;
+
+export const PAYMENT_LABELS: Record<string, string> = Object.fromEntries(
+  PAYMENT_METHODS.map((m) => [m.id, m.label])
+);

@@ -1,63 +1,36 @@
 import { createClient } from "@/lib/supabase/server";
+import { safeRedirect } from "@/lib/utils/safe-redirect";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const oauthError = searchParams.get("error");
-  const next = searchParams.get("next") ?? "/compte";
-
-  // Google (ou l'utilisateur) a refusé / annulé la connexion
-  if (oauthError) {
-    return NextResponse.redirect(`${origin}/connexion?error=oauth`);
-  }
+  const next = searchParams.get("next");
 
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data.user) {
-      const user = data.user;
-      const meta = (user.user_metadata ?? {}) as Record<string, string | undefined>;
-
-      // Récupérer le profil (créé automatiquement par le trigger SQL)
       const { data: profile } = await supabase
-        .from("profiles")
-        .select("role, first_name, last_name, avatar_url")
-        .eq("id", user.id)
-        .single();
+        .from("profiles").select("role, first_name, last_name, avatar_url").eq("id", data.user.id).maybeSingle();
 
-      // Compléter le profil avec les informations Google manquantes
-      const fullName = meta.full_name ?? meta.name ?? "";
-      const updates: Record<string, string> = {};
+      // Un compte Google complète le nom et la photo encore absents du profil.
+      const meta = data.user.user_metadata as Record<string, string | undefined>;
+      const [first, ...rest] = (meta.full_name ?? meta.name ?? "").split(" ");
+      const updates = Object.fromEntries(Object.entries({
+        first_name: profile?.first_name ? null : meta.given_name ?? first,
+        last_name: profile?.last_name ? null : meta.family_name ?? rest.join(" "),
+        avatar_url: profile?.avatar_url ? null : meta.avatar_url ?? meta.picture,
+      }).filter(([, value]) => value));
+      if (profile && Object.keys(updates).length) await supabase.from("profiles").update(updates).eq("id", data.user.id);
 
-      if (!profile?.first_name) {
-        const firstName = meta.given_name ?? fullName.split(" ")[0];
-        if (firstName) updates.first_name = firstName;
-      }
-      if (!profile?.last_name) {
-        const lastName =
-          meta.family_name ?? fullName.split(" ").slice(1).join(" ");
-        if (lastName) updates.last_name = lastName;
-      }
-      if (!profile?.avatar_url) {
-        const avatar = meta.avatar_url ?? meta.picture;
-        if (avatar) updates.avatar_url = avatar;
-      }
+      if (next) return NextResponse.redirect(new URL(safeRedirect(next), origin));
 
-      if (Object.keys(updates).length > 0) {
-        await supabase.from("profiles").update(updates).eq("id", user.id);
-      }
-
-      // Rediriger l'admin vers son espace, sinon vers la destination demandée
-      const destination =
-        profile?.role === "admin" || profile?.role === "super_admin"
-          ? "/admin/dashboard"
-          : next;
-
-      return NextResponse.redirect(`${origin}${destination}`);
+      const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+      return NextResponse.redirect(new URL(isAdmin ? "/admin/dashboard" : "/compte", origin));
     }
   }
 
-  return NextResponse.redirect(`${origin}/connexion?error=callback`);
+  return NextResponse.redirect(new URL("/connexion?error=callback", origin));
 }

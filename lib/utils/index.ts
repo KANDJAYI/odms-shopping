@@ -8,7 +8,10 @@ export function cn(...inputs: ClassValue[]) {
 export function formatPrice(amount: number): string {
   return new Intl.NumberFormat("fr-FR", {
     maximumFractionDigits: 0,
-  }).format(amount) + " FCFA";
+  })
+    .format(amount)
+    // Espace fine d'Intl presque invisible à l'écran : espace insécable normale.
+    .replace(/\s/g, "\u00A0") + "\u00A0FCFA";
 }
 
 export function formatDate(date: string | Date): string {
@@ -21,12 +24,6 @@ export function formatDate(date: string | Date): string {
 
 export function calculateDiscount(oldPrice: number, currentPrice: number): number {
   return Math.round(((oldPrice - currentPrice) / oldPrice) * 100);
-}
-
-export function generateOrderNumber(): string {
-  const year = new Date().getFullYear();
-  const random = Math.floor(1000 + Math.random() * 9000);
-  return `ODMS-${year}-${random}`;
 }
 
 export function getWhatsAppUrl(message: string): string {
@@ -79,3 +76,8 @@ export function getClientWhatsAppUrl(phone: string, message: string): string {
 }
 
 export const WHATSAPP_DEFAULT_MESSAGE = "Bonjour Odm's Shopping, je suis intéressé par vos produits.";
+
+export function slugify(value: string): string {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}

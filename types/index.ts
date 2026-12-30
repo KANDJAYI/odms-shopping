@@ -43,8 +43,8 @@ export interface Brand {
 
 export interface Product {
   id: string;
-  category_id: string;
-  brand_id?: string;
+  category_id: string | null;
+  brand_id?: string | null;
   name: string;
   slug: string;
   description?: string;
@@ -54,13 +54,13 @@ export interface Product {
   stock_quantity: number;
   sku?: string;
   main_image_url?: string;
-  video_url?: string;
+  video_url?: string | null;
   is_featured: boolean;
   is_new: boolean;
   is_promo: boolean;
   status: ProductStatus;
-  seo_title?: string;
-  seo_description?: string;
+  seo_title?: string | null;
+  seo_description?: string | null;
   category?: Category;
   brand?: Brand;
   images?: ProductImage[];
@@ -102,7 +102,7 @@ export interface Order {
   delivery_city: string;
   delivery_district: string;
   delivery_address_details?: string;
-  delivery_landmark?: string;
+  delivery_landmark?: string | null;
   delivery_latitude?: number;
   delivery_longitude?: number;
   payment_method: PaymentMethod;

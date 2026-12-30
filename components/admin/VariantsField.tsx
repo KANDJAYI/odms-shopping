@@ -118,6 +118,7 @@ export default function VariantsField({
   useEffect(() => {
     if (!didMount.current) { didMount.current = true; return; }
     if (!combos.length) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- le tableau garde les stocks déjà saisis
     setRows((prev) => buildRows(prev));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colors, sizes]);

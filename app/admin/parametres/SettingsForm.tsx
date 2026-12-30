@@ -35,7 +35,7 @@ export default function SettingsForm({ initial }: { initial: SettingsValues }) {
         setSaved(true);
         setTimeout(() => setSaved(false), 2500);
       } else {
-        setError("Échec de l'enregistrement. Réessayez.");
+        setError(res?.error ?? "Échec de l'enregistrement. Réessayez.");
       }
     } catch {
       setError("Une erreur est survenue. Réessayez.");

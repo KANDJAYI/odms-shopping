@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
-import { uploadImage } from "@/lib/supabase/actions";
+import { uploadMedia, type MediaBucket } from "@/lib/upload";
 
 /**
  * Upload de plusieurs photos (max `max`, 5 par défaut).
@@ -19,7 +19,7 @@ export default function MultiImageUpload({
   onChange,
 }: {
   name: string;
-  bucket: string;
+  bucket: MediaBucket;
   label: string;
   defaultValues?: string[];
   max?: number;
@@ -44,9 +44,7 @@ export default function MultiImageUpload({
     startTransition(async () => {
       const uploaded: string[] = [];
       for (const file of toUpload) {
-        const fd = new FormData();
-        fd.append("file", file);
-        const res = await uploadImage(bucket, fd);
+        const res = await uploadMedia(bucket, file);
         if (res.error || !res.url) { setError(res.error ?? "Échec de l'upload"); continue; }
         uploaded.push(res.url);
       }

@@ -4,6 +4,7 @@ import { Heart } from "lucide-react";
 import ProductCard from "@/components/product/ProductCard";
 import { getCurrentProfile, getUserWishlist } from "@/lib/supabase/queries";
 import { redirect } from "next/navigation";
+import WishlistSync from "@/components/account/WishlistSync";
 
 export const metadata: Metadata = { title: "Mes favoris" };
 
@@ -15,6 +16,7 @@ export default async function FavorisPage() {
 
   return (
     <div>
+      <WishlistSync ids={favoriteProducts.map((p) => p.id)} />
       <h1 className="text-xl font-bold text-[#0F172A] mb-6">
         Mes favoris ({favoriteProducts.length})
       </h1>

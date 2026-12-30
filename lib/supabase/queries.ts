@@ -1,5 +1,7 @@
+import { cache } from "react";
 import { createClient } from "./server";
-import { DEFAULT_DELIVERY_FEE, DEFAULT_FREE_DELIVERY_THRESHOLD } from "@/lib/constants";
+import { createPublicClient } from "./public";
+import { DEFAULT_DELIVERY, type DeliverySettings } from "@/lib/catalog/delivery";
 import type {
   Product, Category, Brand, Order, Profile, Address,
   Review, Payment, ContactMessage,
@@ -13,15 +15,13 @@ function logError(fn: string, error: unknown) {
 // ─── PRODUCTS ───────────────────────────────────────────────────────────────
 
 export async function getProducts(options?: {
-  category?: string;
-  brand?: string;
   is_featured?: boolean;
   is_new?: boolean;
   is_promo?: boolean;
   limit?: number;
-  search?: string;
+  ids?: string[];
 }) {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   let query = supabase
     .from("products")
     .select(`
@@ -37,20 +37,16 @@ export async function getProducts(options?: {
   if (options?.is_featured) query = query.eq("is_featured", true);
   if (options?.is_new) query = query.eq("is_new", true);
   if (options?.is_promo) query = query.eq("is_promo", true);
-  if (options?.category) query = query.eq("categories.slug", options.category);
-  if (options?.brand) query = query.eq("brands.slug", options.brand);
+  if (options?.ids) query = query.in("id", options.ids);
   if (options?.limit) query = query.limit(options.limit);
-  if (options?.search) {
-    query = query.or(`name.ilike.%${options.search}%,short_description.ilike.%${options.search}%`);
-  }
 
   const { data, error } = await query;
   if (error) { logError("getProducts", error); return []; }
   return (data ?? []) as Product[];
 }
 
-export async function getProductBySlug(slug: string): Promise<Product | null> {
-  const supabase = await createClient();
+export const getProductBySlug = cache(async (slug: string): Promise<Product | null> => {
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
     .select(`
@@ -62,14 +58,14 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     `)
     .eq("slug", slug)
     .eq("status", "active")
-    .single();
+    .maybeSingle();
 
   if (error) { logError("getProductBySlug", error); return null; }
-  return data as Product;
-}
+  return data as Product | null;
+});
 
 export async function getProductSlugs(): Promise<string[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from("products")
     .select("slug")
@@ -79,7 +75,7 @@ export async function getProductSlugs(): Promise<string[]> {
 
 /** Données minimales des produits actifs pour le sitemap (slug + date de mise à jour). */
 export async function getProductSitemapData(): Promise<{ slug: string; updated_at: string | null }[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data } = await supabase
     .from("products")
     .select("slug, updated_at")
@@ -87,8 +83,9 @@ export async function getProductSitemapData(): Promise<{ slug: string; updated_a
   return (data ?? []) as { slug: string; updated_at: string | null }[];
 }
 
-export async function getRelatedProducts(productId: string, categoryId: string, limit = 4): Promise<Product[]> {
-  const supabase = await createClient();
+export async function getRelatedProducts(productId: string, categoryId: string | null, limit = 4): Promise<Product[]> {
+  if (!categoryId) return [];
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("products")
     .select(`
@@ -108,6 +105,25 @@ export async function getRelatedProducts(productId: string, categoryId: string, 
 }
 
 // Admin queries — tous les statuts
+/** Un produit (tous statuts) par id — pour l'édition admin. */
+export async function getAdminProductById(id: string): Promise<Product | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select(`
+      *,
+      category:categories(*),
+      brand:brands(*),
+      images:product_images(*),
+      variants:product_variants(*)
+    `)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) { logError("getAdminProductById", error); return null; }
+  return data as Product;
+}
+
 export async function getAdminProducts(): Promise<Product[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -125,29 +141,10 @@ export async function getAdminProducts(): Promise<Product[]> {
   return (data ?? []) as Product[];
 }
 
-/** Un produit (tous statuts) par id — pour l'édition admin. */
-export async function getAdminProductById(id: string): Promise<Product | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select(`
-      *,
-      category:categories(*),
-      brand:brands(*),
-      images:product_images(*),
-      variants:product_variants(*)
-    `)
-    .eq("id", id)
-    .single();
-
-  if (error) { logError("getAdminProductById", error); return null; }
-  return data as Product;
-}
-
 // ─── CATEGORIES ─────────────────────────────────────────────────────────────
 
 export async function getCategories(): Promise<Category[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("categories")
     .select("*")
@@ -184,7 +181,7 @@ export async function getProductCountByCategory(): Promise<Record<string, number
 // ─── BRANDS ─────────────────────────────────────────────────────────────────
 
 export async function getBrands(): Promise<Brand[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient();
   const { data, error } = await supabase
     .from("brands")
     .select("*")
@@ -220,18 +217,6 @@ export async function getProductCountByBrand(): Promise<Record<string, number>> 
 
 // ─── ORDERS ─────────────────────────────────────────────────────────────────
 
-export async function getOrderByNumber(orderNumber: string): Promise<Order | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("orders")
-    .select(`*, items:order_items(*)`)
-    .eq("order_number", orderNumber)
-    .single();
-
-  if (error) return null;
-  return data as Order;
-}
-
 export async function getUserOrders(userId: string): Promise<Order[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -262,7 +247,7 @@ export async function getAdminOrderById(id: string): Promise<Order | null> {
     .from("orders")
     .select(`*, items:order_items(*), tracking:order_tracking(*)`)
     .eq("id", id)
-    .single();
+    .maybeSingle();
 
   if (error) { logError("getAdminOrderById", error); return null; }
   return data as Order;
@@ -299,7 +284,7 @@ export async function getAdminProfiles(): Promise<Profile[]> {
 /** Un profil par id — pour le détail client admin. */
 export async function getProfileById(id: string): Promise<Profile | null> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("profiles").select("*").eq("id", id).single();
+  const { data, error } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
   if (error) { logError("getProfileById", error); return null; }
   return data as Profile;
 }
@@ -388,8 +373,9 @@ export async function getAdminStats() {
   const pending = orders.filter((o: { order_status: string }) => o.order_status === "pending").length;
   const delivered = orders.filter((o: { order_status: string }) => o.order_status === "delivered").length;
   const cancelled = orders.filter((o: { order_status: string }) => o.order_status === "cancelled").length;
-  const avgOrder = orders.length
-    ? orders.reduce((sum: number, o: { total_amount: number }) => sum + (o.total_amount ?? 0), 0) / orders.length
+  const billable = orders.filter((o: { order_status: string }) => !["cancelled", "returned"].includes(o.order_status));
+  const avgOrder = billable.length
+    ? billable.reduce((sum: number, o: { total_amount: number }) => sum + (o.total_amount ?? 0), 0) / billable.length
     : 0;
 
   return {
@@ -466,18 +452,20 @@ function readSettingNumber(raw: unknown, fallback: number): number {
   if (typeof v === "string") {
     try { const parsed = JSON.parse(v); v = parsed; } catch { /* valeur brute */ }
   }
+  if (v === "" || v === null) return fallback;
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
 
-/**
- * Configuration boutique consommée par le panier / checkout (frais de livraison,
- * seuil de gratuité). Lit les Paramètres en base avec repli sur les constantes.
- */
-export async function getStoreConfig(): Promise<{ deliveryFee: number; freeDeliveryThreshold: number }> {
-  const s = await getSettings();
+/** Frais de livraison réglés dans l'administration, lisibles par tous les visiteurs. */
+export async function getDeliverySettings(): Promise<DeliverySettings> {
+  const { data } = await createPublicClient()
+    .from("settings")
+    .select("key, value")
+    .in("key", ["delivery_fee", "free_delivery_threshold"]);
+  const read = (key: string, fallback: number) => readSettingNumber(data?.find((s) => s.key === key)?.value, fallback);
   return {
-    deliveryFee: readSettingNumber(s.delivery_fee, DEFAULT_DELIVERY_FEE),
-    freeDeliveryThreshold: readSettingNumber(s.free_delivery_threshold, DEFAULT_FREE_DELIVERY_THRESHOLD),
+    fee: read("delivery_fee", DEFAULT_DELIVERY.fee),
+    freeFrom: read("free_delivery_threshold", DEFAULT_DELIVERY.freeFrom),
   };
 }

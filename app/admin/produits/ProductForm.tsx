@@ -189,7 +189,7 @@ export default function ProductForm({
                 name="video_url"
                 bucket="products"
                 label="Vidéo (1 max)"
-                defaultValue={product?.video_url}
+                defaultValue={product?.video_url ?? undefined}
               />
             </div>
           </Card>

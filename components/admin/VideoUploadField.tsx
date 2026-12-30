@@ -2,11 +2,11 @@
 
 import { useRef, useState, useTransition } from "react";
 import { Film, Loader2, X } from "lucide-react";
-import { uploadImage } from "@/lib/supabase/actions";
+import { uploadMedia, type MediaBucket } from "@/lib/upload";
 
 /**
  * Upload d'une seule vidéo. L'URL est soumise via un input caché `name`.
- * Réutilise l'action uploadImage (gère n'importe quel type de fichier).
+ * Le fichier part directement au stockage Supabase.
  */
 export default function VideoUploadField({
   name,
@@ -15,7 +15,7 @@ export default function VideoUploadField({
   defaultValue,
 }: {
   name: string;
-  bucket: string;
+  bucket: MediaBucket;
   label: string;
   defaultValue?: string;
 }) {
@@ -32,10 +32,8 @@ export default function VideoUploadField({
       setError(`Vidéo trop lourde (${(file.size / 1024 / 1024).toFixed(0)} Mo). Maximum 50 Mo.`);
       return;
     }
-    const fd = new FormData();
-    fd.append("file", file);
     startTransition(async () => {
-      const res = await uploadImage(bucket, fd);
+      const res = await uploadMedia(bucket, file);
       if (res.error || !res.url) setError(res.error ?? "Échec de l'upload");
       else setUrl(res.url);
     });

@@ -2,42 +2,14 @@
 
 import { createClient } from "./server";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import type { Order, Product } from "@/types";
+import { getProducts } from "./queries";
+import { redirect } from "next/navigation";
+import { slugify } from "@/lib/utils";
+import { safeRedirect } from "@/lib/utils/safe-redirect";
 
 // ─── AUTH ────────────────────────────────────────────────────────────────────
-
-export async function signIn(formData: FormData) {
-  const supabase = await createClient();
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: error.message };
-
-  revalidatePath("/", "layout");
-  return { success: true };
-}
-
-export async function signUp(formData: FormData) {
-  const supabase = await createClient();
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-  const first_name = formData.get("first_name") as string;
-  const last_name = formData.get("last_name") as string;
-  const phone = formData.get("phone") as string;
-
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      data: { first_name, last_name, phone },
-    },
-  });
-
-  if (error) return { error: error.message };
-  return { success: true };
-}
 
 export async function signOut() {
   const supabase = await createClient();
@@ -46,33 +18,17 @@ export async function signOut() {
   redirect("/");
 }
 
-export async function signInWithGoogle(formData?: FormData) {
+export async function signInWithGoogle(formData?: FormData): Promise<void> {
   const supabase = await createClient();
-
-  // On dérive l'origine de la requête courante : fonctionne aussi bien en local
-  // qu'en production sans dépendre d'une variable d'env mal configurée.
-  const headersList = await headers();
-  const origin =
-    headersList.get("origin") ??
-    process.env.NEXT_PUBLIC_SITE_URL ??
-    "http://localhost:3000";
-
-  // Destination finale après connexion (ex : la page d'où vient l'utilisateur)
-  const next = (formData?.get("redirect") as string) || "/compte";
-
+  // L'adresse vient de la requête : la connexion marche en local, en aperçu et en production.
+  const origin = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const wanted = formData?.get("redirect");
+  const next = typeof wanted === "string" && wanted ? `?next=${encodeURIComponent(safeRedirect(wanted))}` : "";
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: {
-      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
-      // access_type=offline + prompt=consent garantit l'obtention d'un refresh token
-      queryParams: {
-        access_type: "offline",
-        prompt: "consent",
-      },
-    },
+    options: { redirectTo: `${origin}/auth/callback${next}` },
   });
-  if (error) throw new Error(error.message);
-  if (data.url) redirect(data.url);
+  redirect(error || !data.url ? "/connexion?error=google" : data.url);
 }
 
 // ─── PROFILE ─────────────────────────────────────────────────────────────────
@@ -173,143 +129,108 @@ export async function deleteAddress(id: string) {
 
 // ─── WISHLIST ────────────────────────────────────────────────────────────────
 
-export async function toggleWishlist(productId: string) {
+export async function setWishlisted(productId: string, wanted: boolean): Promise<{ error?: "auth" | "failed" }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "Non connecté" };
+  if (!user) return { error: "auth" };
 
-  const { data: existing } = await supabase
-    .from("wishlist_items")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("product_id", productId)
-    .single();
+  const { error } = wanted
+    ? await supabase.from("wishlist_items").upsert(
+        { user_id: user.id, product_id: productId },
+        { onConflict: "user_id,product_id", ignoreDuplicates: true }
+      )
+    : await supabase.from("wishlist_items").delete().eq("user_id", user.id).eq("product_id", productId);
 
-  if (existing) {
-    await supabase.from("wishlist_items").delete().eq("id", existing.id);
-    revalidatePath("/compte/favoris");
-    return { added: false };
-  } else {
-    await supabase.from("wishlist_items").insert({ user_id: user.id, product_id: productId });
-    revalidatePath("/compte/favoris");
-    return { added: true };
-  }
-}
-
-export async function removeFromWishlist(productId: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "Non connecté" };
-
-  await supabase
-    .from("wishlist_items")
-    .delete()
-    .eq("user_id", user.id)
-    .eq("product_id", productId);
-
+  if (error) return { error: "failed" };
   revalidatePath("/compte/favoris");
-  return { success: true };
+  return {};
 }
 
 // ─── ORDERS ──────────────────────────────────────────────────────────────────
 
-export async function createOrder(data: {
-  customer: { first_name: string; last_name: string; phone: string; email?: string };
-  address: { city: string; district: string; address_details?: string; landmark?: string };
-  payment: { method: string; payment_phone: string };
-  items: {
-    product_id: string;
-    variant_id?: string;
-    product_name: string;
-    product_image_url?: string;
-    color?: string;
-    size?: string;
-    unit_price: number;
-    quantity: number;
-    total_price: number;
-  }[];
-  subtotal: number;
-  delivery_fee: number;
-  total: number;
-  discount?: number;
-  coupon_code?: string | null;
-}) {
+/** Prix et stocks à jour des articles du panier (ce qui manque n'est plus en vente). */
+export async function refreshCartProducts(ids: string[]): Promise<Product[] | null> {
+  const unique = [...new Set(ids)].slice(0, 50);
+  if (unique.length === 0) return [];
+  const products = await getProducts({ ids: unique });
+  return products.length > 0 ? products : null;
+}
+
+export interface CheckoutInput {
+  customer: { name: string; phone: string; email: string; note: string };
+  address: { city: string; district: string; details: string; landmark: string };
+  payment: { method: string; phone: string; expected_total: number };
+  items: { product_id: string; variant_id: string | null; quantity: number }[];
+}
+
+/** Prix, livraison et stock sont calculés par la fonction SQL create_order, jamais ici. */
+export async function createOrder(
+  input: CheckoutInput
+): Promise<{ order_number: string; error?: undefined } | { error: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_order", {
+    p_customer: input.customer,
+    p_address: input.address,
+    p_payment: input.payment,
+    p_items: input.items,
+  });
+
+  if (error) {
+    // P0001 = message écrit pour le client dans la fonction SQL.
+    if (error.code === "P0001") return { error: error.message };
+    console.error("[Supabase] create_order", error.code, error.message);
+    return { error: "La commande n'a pas pu être enregistrée. Réessayez ou commandez sur WhatsApp." };
+  }
+  return { order_number: (data as { order_number: string }).order_number };
+}
+
+export async function trackOrder(orderNumber: string, contact?: string): Promise<{ order: Order | null; error?: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("track_order", { p_number: orderNumber, p_contact: contact ?? null });
+  if (error) {
+    console.error("[Supabase] track_order", error.code, error.message);
+    return { order: null, error: true };
+  }
+  return { order: data as Order | null };
+}
+
+/** Coordonnées déjà connues d'un client connecté, pour préremplir la commande. */
+export async function getCheckoutPrefill() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+  const [{ data: profile }, { data: address }] = await Promise.all([
+    supabase.from("profiles").select("first_name, last_name, phone, email").eq("id", user.id).maybeSingle(),
+    supabase.from("addresses").select("*").eq("user_id", user.id).order("is_default", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  return {
+    name: address?.full_name || [profile?.first_name, profile?.last_name].filter(Boolean).join(" "),
+    phone: address?.phone || profile?.phone || "",
+    email: profile?.email ?? "",
+    city: address?.city ?? "",
+    district: address?.district ?? "",
+    details: address?.address_details ?? "",
+    landmark: address?.landmark ?? "",
+  };
+}
 
-  const year = new Date().getFullYear();
-  const random = Math.floor(1000 + Math.random() * 9000);
-  const order_number = `ODMS-${year}-${random}`;
+// ─── CONTACT (public) ─────────────────────────────────────────────────────────
 
-  const estimatedDate = new Date();
-  estimatedDate.setDate(estimatedDate.getDate() + 2);
+export async function createContactMessage(formData: FormData) {
+  const supabase = await createClient();
+  const name = (formData.get("name") as string)?.trim();
+  const message = (formData.get("message") as string)?.trim();
+  if (!name || !message) return { error: "Nom et message requis" };
 
-  const { data: order, error: orderError } = await supabase
-    .from("orders")
-    .insert({
-      user_id: user?.id ?? null,
-      order_number,
-      customer_name: `${data.customer.first_name} ${data.customer.last_name}`,
-      customer_email: data.customer.email || null,
-      customer_phone: data.customer.phone,
-      delivery_city: data.address.city,
-      delivery_district: data.address.district,
-      delivery_address_details: data.address.address_details || null,
-      delivery_landmark: data.address.landmark || null,
-      payment_method: data.payment.method,
-      payment_status: "pending",
-      order_status: "pending",
-      subtotal: data.subtotal,
-      delivery_fee: data.delivery_fee,
-      discount_amount: data.discount ?? 0,
-      total_amount: data.total,
-      estimated_delivery_date: estimatedDate.toISOString().split("T")[0],
-    })
-    .select()
-    .single();
-
-  if (orderError) return { error: orderError.message };
-
-  const orderItems = data.items.map((item) => ({
-    order_id: order.id,
-    product_id: item.product_id,
-    variant_id: item.variant_id ?? null,
-    product_name: item.product_name,
-    product_image_url: item.product_image_url ?? null,
-    color: item.color ?? null,
-    size: item.size ?? null,
-    unit_price: item.unit_price,
-    quantity: item.quantity,
-    total_price: item.total_price,
-  }));
-
-  const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
-  if (itemsError) return { error: itemsError.message };
-
-  // Enregistrer le paiement
-  await supabase.from("payments").insert({
-    order_id: order.id,
-    method: data.payment.method,
-    status: data.payment.method === "cash_on_delivery" ? "cash_on_delivery" : "pending",
-    amount: data.total,
-    reference: data.payment.payment_phone || null,
+  const { error } = await supabase.from("contact_messages").insert({
+    name,
+    email: formData.get("email") || null,
+    subject: formData.get("subject") || null,
+    message,
   });
 
-  // Premier tracking
-  await supabase.from("order_tracking").insert({
-    order_id: order.id,
-    status: "pending",
-    message: "Commande reçue et en attente de confirmation.",
-  });
-
-  // Incrémente l'usage du coupon si présent (via fonction SQL security definer,
-  // car l'écriture sur coupons est protégée par RLS côté client). Échec silencieux.
-  if (data.coupon_code) {
-    try { await supabase.rpc("increment_coupon_usage", { p_code: data.coupon_code }); }
-    catch { /* fonction non déployée ou usage non suivi : sans impact sur la commande */ }
-  }
-
-  return { success: true, order_number };
+  if (error) return { error: error.message };
+  return { success: true };
 }
 
 // ─── ADMIN — PRODUCTS ────────────────────────────────────────────────────────
@@ -351,14 +272,72 @@ function readProductVariants(formData: FormData): VariantInput[] {
   }
 }
 
-export async function adminCreateProduct(formData: FormData) {
+type Db = Awaited<ReturnType<typeof createClient>>;
+
+/** Client Supabase réservé aux administrateurs ; toute autre personne est refusée. */
+async function adminClient(): Promise<Db> {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data } = user
+    ? await supabase.from("profiles").select("role").eq("id", user.id).single()
+    : { data: null };
+  if (data?.role !== "admin" && data?.role !== "super_admin") throw new Error("Action réservée aux administrateurs.");
+  return supabase;
+}
+
+/** La boutique est en cache : on la régénère après chaque modification. */
+function refreshStore() {
+  revalidatePath("/", "layout");
+}
+
+async function uniqueSlug(supabase: Db, table: "products" | "categories" | "brands", name: string): Promise<string> {
+  const base = slugify(name) || "article";
+  const { data } = await supabase.from(table).select("slug").like("slug", `${base}%`);
+  const taken = new Set((data ?? []).map((r: { slug: string }) => r.slug));
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+}
+
+/** Avec des options, le stock du produit est la somme de leurs stocks. */
+function stockFor(variants: VariantInput[], formData: FormData): number {
+  if (variants.length) return variants.reduce((sum, v) => sum + v.stock_quantity, 0);
+  return Math.max(0, Math.floor(Number(formData.get("stock_quantity")) || 0));
+}
+
+/** Une option conservée garde son identifiant : les commandes et paniers y sont liés. */
+async function syncVariants(supabase: Db, productId: string, variants: VariantInput[]): Promise<string | null> {
+  const { data, error } = await supabase.from("product_variants").select("id, color, size").eq("product_id", productId);
+  if (error) return error.message;
+  const keyOf = (v: { color: string | null; size: string | null }) => `${v.color ?? ""}|${v.size ?? ""}`.toLowerCase();
+  const existing = new Map((data ?? []).map((v) => [keyOf(v), v.id as string]));
+  const kept = new Set<string>();
+  for (const v of variants) {
+    const id = existing.get(keyOf(v));
+    const known = id && !kept.has(id) ? id : null;
+    if (known) kept.add(known);
+    const { error: saveError } = known
+      ? await supabase.from("product_variants").update(v).eq("id", known)
+      : await supabase.from("product_variants").insert({ ...v, product_id: productId });
+    if (saveError) return saveError.message;
+  }
+  const removed = (data ?? []).map((v) => v.id as string).filter((id) => !kept.has(id));
+  if (removed.length) {
+    const { error: deleteError } = await supabase.from("product_variants").delete().in("id", removed);
+    if (deleteError) return deleteError.message;
+  }
+  return null;
+}
+
+export async function adminCreateProduct(formData: FormData) {
+  const supabase = await adminClient();
 
   const name = formData.get("name") as string;
-  const slug = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const slug = await uniqueSlug(supabase, "products", name);
 
   const images = readProductImages(formData);
+  const variants = readProductVariants(formData);
   const mainImage = images[0] || (formData.get("main_image_url") as string) || null;
 
   const { data, error } = await supabase.from("products").insert({
@@ -370,7 +349,7 @@ export async function adminCreateProduct(formData: FormData) {
     description: formData.get("description"),
     current_price: Number(formData.get("current_price")),
     old_price: formData.get("old_price") ? Number(formData.get("old_price")) : null,
-    stock_quantity: Number(formData.get("stock_quantity") ?? 0),
+    stock_quantity: stockFor(variants, formData),
     sku: formData.get("sku") || null,
     main_image_url: mainImage,
     video_url: formData.get("video_url") || null,
@@ -390,7 +369,6 @@ export async function adminCreateProduct(formData: FormData) {
     );
   }
 
-  const variants = readProductVariants(formData);
   if (variants.length) {
     await supabase.from("product_variants").insert(
       variants.map((v) => ({ ...v, product_id: data.id })),
@@ -398,14 +376,15 @@ export async function adminCreateProduct(formData: FormData) {
   }
 
   revalidatePath("/admin/produits");
-  revalidatePath("/boutique");
+  refreshStore();
   return { success: true, product: data };
 }
 
 export async function adminUpdateProduct(id: string, formData: FormData) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
 
   const images = readProductImages(formData);
+  const variants = readProductVariants(formData);
   const mainImage = images[0] || (formData.get("main_image_url") as string) || null;
 
   const { error } = await supabase.from("products").update({
@@ -416,7 +395,7 @@ export async function adminUpdateProduct(id: string, formData: FormData) {
     description: formData.get("description"),
     current_price: Number(formData.get("current_price")),
     old_price: formData.get("old_price") ? Number(formData.get("old_price")) : null,
-    stock_quantity: Number(formData.get("stock_quantity") ?? 0),
+    stock_quantity: stockFor(variants, formData),
     sku: formData.get("sku") || null,
     main_image_url: mainImage,
     video_url: formData.get("video_url") || null,
@@ -439,46 +418,40 @@ export async function adminUpdateProduct(id: string, formData: FormData) {
     );
   }
 
-  // Resynchronise les variantes (les commandes/paniers conservent leur snapshot via ON DELETE SET NULL)
-  await supabase.from("product_variants").delete().eq("product_id", id);
-  const variants = readProductVariants(formData);
-  if (variants.length) {
-    await supabase.from("product_variants").insert(
-      variants.map((v) => ({ ...v, product_id: id })),
-    );
-  }
+  const variantError = await syncVariants(supabase, id, variants);
+  if (variantError) return { error: variantError };
 
   revalidatePath("/admin/produits");
-  revalidatePath("/boutique");
+  refreshStore();
   revalidatePath(`/admin/produits/${id}/modifier`);
   return { success: true };
 }
 
 export async function adminDeleteProduct(id: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("products").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/admin/produits");
-  revalidatePath("/boutique");
+  refreshStore();
 }
 
 export async function adminToggleProductStatus(id: string, status: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("products")
     .update({ status, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/produits");
+  refreshStore();
   return { success: true };
 }
 
 // ─── ADMIN — CATEGORIES ───────────────────────────────────────────────────────
 
 export async function adminCreateCategory(formData: FormData) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const name = formData.get("name") as string;
-  const slug = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const slug = await uniqueSlug(supabase, "categories", name);
 
   const { error } = await supabase.from("categories").insert({
     name,
@@ -492,11 +465,12 @@ export async function adminCreateCategory(formData: FormData) {
 
   if (error) return { error: error.message };
   revalidatePath("/admin/categories");
+  refreshStore();
   return { success: true };
 }
 
 export async function adminUpdateCategory(id: string, formData: FormData) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("categories").update({
     name: formData.get("name"),
     description: formData.get("description") || null,
@@ -509,22 +483,23 @@ export async function adminUpdateCategory(id: string, formData: FormData) {
 
   if (error) return { error: error.message };
   revalidatePath("/admin/categories");
+  refreshStore();
   return { success: true };
 }
 
 export async function adminToggleCategoryActive(id: string, is_active: boolean) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("categories")
     .update({ is_active, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/categories");
-  revalidatePath("/boutique");
+  refreshStore();
   return { success: true };
 }
 
 export async function adminDeleteCategory(id: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
 
   // Empêche la suppression d'une catégorie contenant des produits ou des sous-catégories.
   const [{ count: productCount }, { count: childCount }] = await Promise.all([
@@ -540,16 +515,15 @@ export async function adminDeleteCategory(id: string) {
   const { error } = await supabase.from("categories").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/admin/categories");
-  revalidatePath("/boutique");
+  refreshStore();
 }
 
 // ─── ADMIN — BRANDS ──────────────────────────────────────────────────────────
 
 export async function adminCreateBrand(formData: FormData) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const name = formData.get("name") as string;
-  const slug = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  const slug = await uniqueSlug(supabase, "brands", name);
 
   const { error } = await supabase.from("brands").insert({
     name,
@@ -561,11 +535,12 @@ export async function adminCreateBrand(formData: FormData) {
 
   if (error) return { error: error.message };
   revalidatePath("/admin/marques");
+  refreshStore();
   return { success: true };
 }
 
 export async function adminUpdateBrand(id: string, formData: FormData) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("brands").update({
     name: formData.get("name"),
     logo_url: formData.get("logo_url") || null,
@@ -576,22 +551,23 @@ export async function adminUpdateBrand(id: string, formData: FormData) {
 
   if (error) return { error: error.message };
   revalidatePath("/admin/marques");
+  refreshStore();
   return { success: true };
 }
 
 export async function adminToggleBrandActive(id: string, is_active: boolean) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("brands")
     .update({ is_active, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/marques");
-  revalidatePath("/boutique");
+  refreshStore();
   return { success: true };
 }
 
 export async function adminDeleteBrand(id: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
 
   // Empêche la suppression d'une marque rattachée à des produits (évite l'orphelinage silencieux).
   const { count } = await supabase
@@ -602,13 +578,14 @@ export async function adminDeleteBrand(id: string) {
   const { error } = await supabase.from("brands").delete().eq("id", id);
   if (error) throw new Error(error.message);
   revalidatePath("/admin/marques");
-  revalidatePath("/boutique");
+  refreshStore();
 }
 
 // ─── ADMIN — ORDERS ───────────────────────────────────────────────────────────
 
 export async function adminUpdateOrderStatus(id: string, status: string) {
-  const supabase = await createClient();
+  if (!(status in STATUS_MESSAGES)) return { error: "Statut inconnu." };
+  const supabase = await adminClient();
 
   const { error } = await supabase.from("orders").update({
     order_status: status,
@@ -621,7 +598,7 @@ export async function adminUpdateOrderStatus(id: string, status: string) {
   await supabase.from("order_tracking").insert({
     order_id: id,
     status,
-    message: getStatusMessage(status),
+    message: STATUS_MESSAGES[status],
   });
 
   revalidatePath("/admin/commandes");
@@ -631,7 +608,7 @@ export async function adminUpdateOrderStatus(id: string, status: string) {
 }
 
 export async function adminUpdatePaymentStatus(id: string, status: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("orders").update({
     payment_status: status,
     updated_at: new Date().toISOString(),
@@ -651,7 +628,7 @@ export async function adminUpdatePaymentStatus(id: string, status: string) {
 }
 
 export async function adminUpdateOrderNote(id: string, note: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("orders").update({
     admin_note: note || null,
     updated_at: new Date().toISOString(),
@@ -662,23 +639,21 @@ export async function adminUpdateOrderNote(id: string, note: string) {
   return { success: true };
 }
 
-function getStatusMessage(status: string): string {
-  const messages: Record<string, string> = {
-    confirmed: "Votre commande a été confirmée.",
-    preparing: "Votre commande est en cours de préparation.",
-    shipped: "Votre commande a été expédiée.",
-    out_for_delivery: "Votre livreur est en route.",
-    delivered: "Votre commande a été livrée avec succès.",
-    cancelled: "Votre commande a été annulée.",
-    returned: "Votre commande a été retournée.",
-  };
-  return messages[status] ?? "Statut mis à jour.";
-}
+const STATUS_MESSAGES: Record<string, string> = {
+  pending: "Votre commande est en attente de confirmation.",
+  confirmed: "Votre commande a été confirmée.",
+  preparing: "Votre commande est en cours de préparation.",
+  shipped: "Votre commande a été expédiée.",
+  out_for_delivery: "Votre livreur est en route.",
+  delivered: "Votre commande a été livrée avec succès.",
+  cancelled: "Votre commande a été annulée.",
+  returned: "Votre commande a été retournée.",
+};
 
 // ─── ADMIN — SETTINGS ────────────────────────────────────────────────────────
 
 export async function adminUpdateSettings(formData: FormData) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
 
   const keys = [
     "shop_name", "shop_email", "shop_phone", "shop_whatsapp",
@@ -686,15 +661,19 @@ export async function adminUpdateSettings(formData: FormData) {
     "facebook_url", "tiktok_url", "instagram_url",
   ];
 
-  const upserts = keys.map((key) => ({
-    key,
-    value: formData.get(key) !== null ? JSON.stringify(formData.get(key)) : null,
-  })).filter((u) => u.value !== null);
-
-  for (const u of upserts) {
-    await supabase.from("settings").upsert({ key: u.key, value: u.value }, { onConflict: "key" });
+  const rows: { key: string; value: string | number; updated_at: string }[] = [];
+  for (const key of keys) {
+    const raw = formData.get(key);
+    if (typeof raw !== "string") continue;
+    const value = raw.trim();
+    const isAmount = key === "delivery_fee" || key === "free_delivery_threshold";
+    if (isAmount && !/^\d+$/.test(value)) return { error: "Les montants de livraison doivent être des nombres entiers." };
+    rows.push({ key, value: isAmount ? Number(value) : value, updated_at: new Date().toISOString() });
   }
+  const { error } = await supabase.from("settings").upsert(rows, { onConflict: "key" });
+  if (error) return { error: error.message };
 
+  refreshStore();
   revalidatePath("/admin/parametres");
   return { success: true };
 }
@@ -702,7 +681,7 @@ export async function adminUpdateSettings(formData: FormData) {
 // ─── ADMIN — REVIEWS ──────────────────────────────────────────────────────────
 
 export async function adminUpdateReviewApproval(id: string, is_approved: boolean) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("reviews").update({ is_approved }).eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/avis");
@@ -710,7 +689,7 @@ export async function adminUpdateReviewApproval(id: string, is_approved: boolean
 }
 
 export async function adminDeleteReview(id: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("reviews").delete().eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/avis");
@@ -720,7 +699,7 @@ export async function adminDeleteReview(id: string) {
 // ─── ADMIN — PAYMENTS (table) ─────────────────────────────────────────────────
 
 export async function adminUpdatePayment(id: string, status: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { data: payment, error } = await supabase
     .from("payments")
     .update({ status, paid_at: status === "paid" ? new Date().toISOString() : null })
@@ -745,7 +724,7 @@ export async function adminUpdatePayment(id: string, status: string) {
 // ─── ADMIN — STOCK ────────────────────────────────────────────────────────────
 
 export async function adminUpdateStock(id: string, stock_quantity: number) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const qty = Math.max(0, Math.floor(stock_quantity));
 
   // On ne touche au statut que pour la transition stock ↔ rupture :
@@ -768,14 +747,14 @@ export async function adminUpdateStock(id: string, stock_quantity: number) {
   if (error) return { error: error.message };
   revalidatePath("/admin/stocks");
   revalidatePath("/admin/produits");
-  revalidatePath("/boutique");
+  refreshStore();
   return { success: true };
 }
 
 // ─── ADMIN — USERS (rôles) ────────────────────────────────────────────────────
 
 export async function adminUpdateUserRole(id: string, role: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("profiles")
     .update({ role, updated_at: new Date().toISOString() })
     .eq("id", id);
@@ -786,7 +765,7 @@ export async function adminUpdateUserRole(id: string, role: string) {
 }
 
 export async function adminToggleUserActive(id: string, is_active: boolean) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("profiles")
     .update({ is_active, updated_at: new Date().toISOString() })
     .eq("id", id);
@@ -799,7 +778,7 @@ export async function adminToggleUserActive(id: string, is_active: boolean) {
 // ─── ADMIN — MESSAGES ─────────────────────────────────────────────────────────
 
 export async function adminMarkMessageRead(id: string, is_read: boolean) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("contact_messages").update({ is_read }).eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/messages");
@@ -807,54 +786,11 @@ export async function adminMarkMessageRead(id: string, is_read: boolean) {
 }
 
 export async function adminDeleteMessage(id: string) {
-  const supabase = await createClient();
+  const supabase = await adminClient();
   const { error } = await supabase.from("contact_messages").delete().eq("id", id);
   if (error) return { error: error.message };
   revalidatePath("/admin/messages");
   return { success: true };
-}
-
-// ─── CONTACT (public) ─────────────────────────────────────────────────────────
-
-export async function createContactMessage(formData: FormData) {
-  const supabase = await createClient();
-  const name = (formData.get("name") as string)?.trim();
-  const message = (formData.get("message") as string)?.trim();
-  if (!name || !message) return { error: "Nom et message requis" };
-
-  const { error } = await supabase.from("contact_messages").insert({
-    name,
-    email: formData.get("email") || null,
-    subject: formData.get("subject") || null,
-    message,
-  });
-
-  if (error) return { error: error.message };
-  return { success: true };
-}
-
-// ─── ADMIN — IMAGE UPLOAD ─────────────────────────────────────────────────────
-
-export async function uploadImage(bucket: string, formData: FormData): Promise<{ url?: string; error?: string }> {
-  const file = formData.get("file") as File | null;
-  if (!file || file.size === 0) return { error: "Aucun fichier" };
-
-  const supabase = await createClient();
-  const ext = file.name.split(".").pop();
-  const filename = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-
-  const { data, error } = await supabase.storage.from(bucket).upload(filename, file, {
-    contentType: file.type,
-    upsert: false,
-  });
-
-  if (error) {
-    console.error("uploadImage:", error);
-    return { error: error.message };
-  }
-
-  const { data: { publicUrl } } = supabase.storage.from(bucket).getPublicUrl(data.path);
-  return { url: publicUrl };
 }
 
 // ─── ADMIN — IA (génération fiche produit via OpenAI) ─────────────────────────
@@ -875,8 +811,10 @@ export async function generateProductInfo(
   imageUrl: string,
 ): Promise<{ data?: GeneratedProductInfo; error?: string }> {
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return { error: "Clé OpenAI manquante : ajoutez OPENAI_API_KEY dans .env.local." };
+  if (!apiKey) return { error: "Clé OpenAI manquante : ajoutez OPENAI_API_KEY dans les variables du site." };
   if (!imageUrl) return { error: "Aucune image à analyser." };
+  // Chaque analyse est facturée : réservée aux administrateurs.
+  await adminClient();
 
   const prompt = `Analyse cette photo de produit destinée à la boutique en ligne Odm's Shopping (Gabon, prix en FCFA).
 À partir de ce que tu vois (type de produit, marque visible, couleur, matière, style), génère une fiche produit commerciale en français pour le marché gabonais.

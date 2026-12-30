@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
-import { uploadImage } from "@/lib/supabase/actions";
+import { uploadMedia, type MediaBucket } from "@/lib/upload";
 
 /**
  * Champ d'upload d'image réutilisable.
@@ -18,7 +18,7 @@ export default function ImageUploadField({
   onChange,
 }: {
   name: string;
-  bucket: string;
+  bucket: MediaBucket;
   label: string;
   defaultValue?: string;
   className?: string;
@@ -37,10 +37,8 @@ export default function ImageUploadField({
 
   const handleFile = (file: File) => {
     setError(null);
-    const formData = new FormData();
-    formData.append("file", file);
     startTransition(async () => {
-      const res = await uploadImage(bucket, formData);
+      const res = await uploadMedia(bucket, file);
       if (res.error || !res.url) setError(res.error ?? "Échec de l'upload");
       else setValue(res.url);
     });

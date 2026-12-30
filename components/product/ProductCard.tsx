@@ -1,238 +1,87 @@
 "use client";
 
-import { useState } from "react";
+import { ViewTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingCart, Star, Play, Eye, ChevronLeft, ChevronRight } from "lucide-react";
-import { formatPrice, calculateDiscount, cn } from "@/lib/utils";
-import type { Product } from "@/types";
+import { Eye, Package, Plus, SlidersHorizontal } from "lucide-react";
+import WishlistButton from "./WishlistButton";
+import { discountOf, inStock } from "@/lib/catalog/filter";
+import { addToast, openCartDrawer, openQuickView } from "@/lib/ui-actions";
+import { cn, formatPrice } from "@/lib/utils";
 import { useCartStore } from "@/stores/cart";
-import { openCartDrawer, openQuickView, addToast } from "@/lib/ui-actions";
+import type { Product } from "@/types";
 
 interface ProductCardProps {
   product: Product;
-  className?: string;
+  /** Préfixe des transitions : un même produit peut apparaître dans deux rayons de la page. */
+  shelf?: string;
+  eager?: boolean;
+  layout?: "grid" | "list";
 }
 
-export default function ProductCard({ product, className }: ProductCardProps) {
-  const items    = useCartStore((s) => s.items);
-  const _addItem = useCartStore((s) => s.addItem);
+const action = "relative z-10 grid place-items-center w-11 h-11 shrink-0 rounded-xl bg-night text-white transition-colors hover:bg-green-light hover:text-night";
 
-  const discount = product.old_price
-    ? calculateDiscount(product.old_price, product.current_price)
-    : 0;
+export default function ProductCard({ product, shelf, eager, layout = "grid" }: ProductCardProps) {
+  const addItem = useCartStore((s) => s.addItem);
+  const discount = discountOf(product);
+  const available = inStock(product);
+  const hasOptions = !!product.variants?.length;
+  const href = `/produit/${product.slug}`;
+  const list = layout === "list";
 
-  const rating = product.rating ?? 0;
-  const reviews = product.review_count ?? 0;
-
-  // Galerie d'images de la carte (plusieurs photos → carrousel)
-  const gallery = (
-    product.images?.length
-      ? [...product.images].sort((a, b) => a.sort_order - b.sort_order).map((i) => i.image_url)
-      : product.main_image_url
-      ? [product.main_image_url]
-      : []
-  );
-  const [imgIndex, setImgIndex] = useState(0);
-  const hasCarousel = gallery.length > 1;
-
-  const step = (dir: 1 | -1) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setImgIndex((i) => (i + dir + gallery.length) % gallery.length);
+  const handleAdd = () => {
+    if (addItem(product)) openCartDrawer();
+    else addToast({ type: "warning", title: "Stock maximum atteint", message: product.name });
   };
 
-  const hasVariants = (product.variants?.length ?? 0) > 0;
-
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    // Produit à variantes → on ouvre l'aperçu pour choisir couleur/taille
-    // avant d'ajouter (pas d'ajout « à l'aveugle »).
-    if (hasVariants) {
-      openQuickView(product);
-      return;
-    }
-    const existing = items.find((i) => i.product.id === product.id);
-    _addItem(product);
-    openCartDrawer();
-    addToast(
-      existing
-        ? { type: "info",    title: "Quantité mise à jour", message: product.name }
-        : { type: "success", title: "Ajouté au panier",     message: product.name }
-    );
-  };
-
-  const handleQuickView = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    openQuickView(product);
-  };
-
-  return (
-    <div
-      className={cn(
-        "group relative flex flex-col bg-white transition-all duration-200",
-        "hover:z-10 hover:shadow-[0_8px_30px_rgba(0,0,0,0.12)] hover:-translate-y-0.5",
-        className
-      )}
-    >
-      {/* Image */}
-      <Link
-        href={`/produit/${product.slug}`}
-        className="relative block aspect-square overflow-hidden bg-[#f5f5f5]"
-      >
-        {gallery.length > 0 ? (
-          <Image
-            src={gallery[imgIndex]}
-            alt={product.name}
-            fill
-            className="object-cover transition-transform duration-500 group-hover:scale-105"
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center text-6xl text-gray-200">📦</div>
-        )}
-
-        {/* Carousel arrows (apparaissent au survol) */}
-        {hasCarousel && (
-          <>
-            <button
-              onClick={step(-1)}
-              aria-label="Image précédente"
-              className="absolute left-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#0F172A] opacity-0 shadow transition-opacity duration-200 hover:bg-white group-hover:opacity-100"
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <button
-              onClick={step(1)}
-              aria-label="Image suivante"
-              className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#0F172A] opacity-0 shadow transition-opacity duration-200 hover:bg-white group-hover:opacity-100"
-            >
-              <ChevronRight size={16} />
-            </button>
-
-            {/* Dots */}
-            <div className="absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1">
-              {gallery.map((_, i) => (
-                <span
-                  key={i}
-                  className={cn(
-                    "h-1.5 rounded-full transition-all",
-                    i === imgIndex ? "w-3 bg-[#0F172A]" : "w-1.5 bg-white/80 shadow"
-                  )}
-                />
-              ))}
-            </div>
-          </>
-        )}
-
-        {/* Indicateur vidéo (masqué au survol pour laisser place à « Aperçu ») */}
-        {product.video_url && (
-          <span className="absolute bottom-2 left-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition-opacity duration-200 group-hover:opacity-0">
-            <Play size={12} className="ml-0.5 fill-white" />
-          </span>
-        )}
-
-        {/* Aperçu — fonctionnel, ouvre la modale */}
-        <button
-          onClick={handleQuickView}
-          aria-label="Aperçu rapide"
-          className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#0F172A] opacity-0 shadow-sm transition-all duration-200 hover:bg-white group-hover:opacity-100"
-        >
-          <Eye size={13} />
-          Aperçu
-        </button>
-      </Link>
-
-      {/* Content */}
-      <div className="flex flex-1 flex-col px-1.5 pb-2 pt-1.5">
-        {/* Badges */}
-        {(product.is_promo || product.is_new) && (
-          <div className="mb-1 flex flex-wrap items-center gap-1">
-            {product.is_promo && (
-              <span className="inline-flex items-center rounded-sm bg-green/10 px-1.5 py-0.5 text-[10px] font-semibold text-green">
-                Économies
-              </span>
-            )}
-            {product.is_new && (
-              <span className="inline-flex items-center rounded-sm bg-green/10 px-1.5 py-0.5 text-[10px] font-semibold text-green">
-                Nouveau
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Name */}
-        <Link href={`/produit/${product.slug}`}>
-          <h3 className="line-clamp-1 text-[13px] leading-tight text-[#475569] hover:text-[#0F172A]">
-            {product.name}
-          </h3>
-        </Link>
-
-        {/* Price + cart */}
-        <div className="mt-1 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-baseline gap-1.5">
-            <p className="whitespace-nowrap text-[17px] font-extrabold leading-none text-green">
-              {formatPrice(product.current_price)}
-            </p>
-            {product.old_price && (
-              <p className="text-[11px] text-gray-400 line-through">
-                {formatPrice(product.old_price)}
-              </p>
-            )}
-          </div>
-
-          <button
-            onClick={handleAddToCart}
-            disabled={product.stock_quantity === 0}
-            aria-label={hasVariants ? "Choisir les options" : "Ajouter au panier"}
-            title={hasVariants ? "Choisir couleur / taille" : "Ajouter au panier"}
-            className={cn(
-              "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
-              product.stock_quantity > 0
-                ? "border-gray-300 text-[#0F172A] hover:border-[#0F172A] hover:bg-[#0F172A] hover:text-white"
-                : "cursor-not-allowed border-gray-200 text-gray-300"
-            )}
-          >
-            <ShoppingCart size={15} />
-          </button>
-        </div>
-
-        {/* Discount */}
-        {discount > 0 && (
-          <p className="mt-1 text-[11px] font-semibold text-red-500">-{discount}%</p>
-        )}
-
-        {/* Rating + reviews */}
-        {(rating > 0 || reviews > 0) && (
-          <div className="mt-1 flex items-center gap-1">
-            <div className="flex items-center">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star
-                  key={i}
-                  size={11}
-                  className={cn(
-                    i < Math.round(rating)
-                      ? "fill-[#0F172A] text-[#0F172A]"
-                      : "fill-gray-200 text-gray-200"
-                  )}
-                />
-              ))}
-            </div>
-            {reviews > 0 && (
-              <span className="text-[11px] text-text-secondary">{reviews}</span>
-            )}
-          </div>
-        )}
-
-        {/* Seller badge */}
-        {product.is_featured && (
-          <span className="mt-1.5 inline-flex w-fit items-center rounded-sm bg-[#8B5CF6]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#8B5CF6]">
-            Vendeur vedette
-          </span>
-        )}
+  const photo = (
+    <div className={cn("relative overflow-hidden rounded-2xl bg-[#EEF1F5] grid place-items-center", list ? "w-32 sm:w-48 aspect-square shrink-0" : "aspect-[4/5]")}>
+      {product.main_image_url ? (
+        <Image
+          src={product.main_image_url} alt="" fill loading={eager ? "eager" : "lazy"}
+          sizes={list ? "192px" : "(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 300px"}
+          className={cn("object-cover transition-transform duration-700 ease-out-soft group-hover:scale-[1.045]", !available && "opacity-55 grayscale")}
+        />
+      ) : <Package size={40} strokeWidth={1.2} className="text-slate-400" aria-hidden="true" />}
+      <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5 text-xs font-bold">
+        {!available ? <span className="rounded-md bg-white px-2 py-1 text-ink">Épuisé</span> : <>
+          {discount > 0 && <span className="rounded-md bg-red px-2 py-1 text-white tabular-nums">-{discount} %</span>}
+          {product.is_new && <span className="rounded-md bg-green-light px-2 py-1 text-night">Nouveau</span>}
+        </>}
       </div>
     </div>
+  );
+
+  return (
+    <article className={cn("group relative", list ? "flex gap-4 sm:gap-7 items-center" : "flex flex-col")}>
+      {shelf ? photo : <ViewTransition name={`photo-${product.id}`} share="product-photo" default="none">{photo}</ViewTransition>}
+      <WishlistButton productId={product.id} name={product.name} className={cn("absolute z-10", list ? "top-2 left-[5.1rem] sm:left-[8.9rem]" : "top-2 right-2")} />
+
+      {!list && (
+        <div className="absolute inset-x-0 top-0 aspect-[4/5] pointer-events-none max-lg:hidden">
+          <button onClick={() => openQuickView(product)} aria-label={`Aperçu rapide de ${product.name}`}
+            className="pointer-events-auto absolute z-10 inset-x-3 bottom-3 flex items-center justify-center gap-2 h-11 rounded-xl bg-white/95 text-[15px] font-semibold shadow-lift opacity-0 translate-y-1 transition group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 focus-visible:translate-y-0 hover:bg-night hover:text-white">
+            <Eye size={17} /> Aperçu rapide
+          </button>
+        </div>
+      )}
+
+      <div className={cn("flex-1 min-w-0", !list && "pt-3.5")}>
+        <h3 className={cn("font-medium leading-snug line-clamp-2", list ? "text-lg" : "text-[15px]")}>
+          <Link href={href} className="after:absolute after:inset-0 after:rounded-2xl">{product.name}</Link>
+        </h3>
+        <p className="text-[13px] text-text-secondary mt-0.5 truncate">{product.brand?.name ?? product.category?.name}</p>
+        {list && product.short_description && <p className="mt-2 max-w-xl text-text-secondary line-clamp-2 max-sm:hidden">{product.short_description}</p>}
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+            <span className={cn("font-bold tracking-tight text-[17px]", discount > 0 && "text-green-deep")}>{formatPrice(product.current_price)}</span>
+            {discount > 0 && <s className="text-[13px] text-text-secondary">{formatPrice(product.old_price!)}</s>}
+          </p>
+          {available && (hasOptions
+            ? <button onClick={() => openQuickView(product)} className={action} aria-label={`Choisir une option pour ${product.name}`} title="Choisir une option"><SlidersHorizontal size={17} /></button>
+            : <button onClick={handleAdd} className={action} aria-label={`Ajouter ${product.name} au panier`} title="Ajouter au panier"><Plus size={20} /></button>)}
+        </div>
+      </div>
+    </article>
   );
 }

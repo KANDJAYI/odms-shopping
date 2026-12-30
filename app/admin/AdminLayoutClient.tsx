@@ -110,7 +110,7 @@ export default function AdminLayoutClient({
     }
   };
 
-  const Sidebar = ({ collapsed = false }: { collapsed?: boolean }) => (
+  const renderSidebar = (collapsed = false) => (
     <div className="flex flex-col h-full bg-night">
       {/* Logo */}
       <div className={cn("py-3 flex items-center border-b border-white/10", collapsed ? "px-2 justify-center" : "px-4 justify-between")}>
@@ -255,7 +255,7 @@ export default function AdminLayoutClient({
     <div className="flex h-screen bg-[#F8FAFC] overflow-hidden">
       {/* Desktop sidebar */}
       <aside className={cn("hidden lg:flex flex-col shrink-0 transition-all duration-200", collapsed ? "lg:w-16" : "lg:w-52")}>
-        <Sidebar collapsed={collapsed} />
+        {renderSidebar(collapsed)}
       </aside>
 
       {/* Mobile sidebar */}
@@ -263,7 +263,7 @@ export default function AdminLayoutClient({
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
           <aside className="absolute left-0 top-0 bottom-0 w-64 flex flex-col">
-            <Sidebar />
+            {renderSidebar()}
           </aside>
         </div>
       )}
@@ -344,6 +344,10 @@ export default function AdminLayoutClient({
             </button>
             {userOpen && (
               <div className="absolute right-0 mt-2 w-52 bg-white rounded-lg shadow-xl border border-gray-100 overflow-hidden z-50 text-[#0F172A] py-1.5">
+                <div className="px-4 py-2 border-b border-gray-100">
+                  <p className="text-sm font-semibold truncate">{adminName}</p>
+                  <p className="text-xs text-text-secondary">{adminRole}</p>
+                </div>
                 <Link href="/admin/parametres" onClick={() => setUserOpen(false)} className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-gray-50 transition-colors">
                   <Settings size={15} className="text-gray-500" /> Paramètres
                 </Link>
