@@ -35,7 +35,11 @@ export async function proxy(request: NextRequest) {
   };
 
   if (!user && !isAuthPage) return redirectTo("/connexion", { redirect: pathname });
-  if (user && isAuthPage) return redirectTo("/compte");
+  if (user && isAuthPage) {
+    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+    const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+    return redirectTo(isAdmin ? "/admin/dashboard" : "/compte");
+  }
   return response;
 }
 

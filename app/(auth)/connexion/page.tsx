@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import AuthShell, { FormMessage, GoogleButton } from "@/components/account/AuthShell";
 import Field from "@/components/ui/Field";
 import PasswordInput from "@/components/ui/PasswordInput";
@@ -15,7 +15,6 @@ const CALLBACK_ERRORS: Record<string, string> = {
 };
 
 function ConnexionForm() {
-  const router = useRouter();
   const params = useSearchParams();
   const requested = params.get("redirect");
   const [loading, setLoading] = useState(false);
@@ -42,13 +41,15 @@ function ConnexionForm() {
       return;
     }
 
+    // « /compte » est la destination par défaut du menu : un administrateur va plutôt à son tableau de bord.
     let destination = safeRedirect(requested);
-    if (!requested) {
+    if (destination === "/compte") {
       const { data: profile } = await supabase.from("profiles").select("role").eq("id", auth.user.id).single();
       if (profile?.role === "admin" || profile?.role === "super_admin") destination = "/admin/dashboard";
     }
-    router.push(destination);
-    router.refresh();
+    // Chargement complet : la page s'ouvre avec la nouvelle session.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- le cache du routeur garderait la redirection d'avant connexion
+    window.location.assign(destination);
   };
 
   return (

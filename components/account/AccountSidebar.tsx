@@ -11,6 +11,7 @@ import {
   Settings,
   LogOut,
   ChevronRight,
+  LayoutDashboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { signOut } from "@/lib/supabase/actions";
@@ -29,14 +30,16 @@ export default function AccountSidebar() {
   const [displayName, setDisplayName] = useState("Mon compte");
   const [email, setEmail] = useState("");
   const [initials, setInitials] = useState("?");
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     async function loadUser() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      const { data } = await supabase.from("profiles").select("first_name, last_name, email").eq("id", user.id).single();
+      const { data } = await supabase.from("profiles").select("first_name, last_name, email, role").eq("id", user.id).single();
       if (data) {
+        setIsAdmin(data.role === "admin" || data.role === "super_admin");
         const name = [data.first_name, data.last_name].filter(Boolean).join(" ");
         setDisplayName(name || user.email?.split("@")[0] || "Compte");
         setEmail(data.email ?? user.email ?? "");
@@ -64,6 +67,11 @@ export default function AccountSidebar() {
 
       {/* Navigation */}
       <nav className="p-2">
+        {isAdmin && (
+          <Link href="/admin/dashboard" className="mb-2 flex items-center gap-3 rounded-xl bg-green-deep px-3 py-3 text-sm font-semibold text-white transition-colors hover:bg-ink">
+            <LayoutDashboard size={17} aria-hidden /> <span className="flex-1">Espace admin</span> <ChevronRight size={14} aria-hidden />
+          </Link>
+        )}
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const isActive = pathname === href;
           return (
