@@ -8,6 +8,8 @@ export interface Toast {
   title: string;
   message?: string;
   duration?: number;
+  href?: string;
+  action?: string;
 }
 
 interface UIStoreState {

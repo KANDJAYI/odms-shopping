@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentProfile } from "@/lib/supabase/queries";
+import { getCurrentProfile, getPendingOrders } from "@/lib/supabase/queries";
 import AdminLayoutClient from "./AdminLayoutClient";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -18,6 +18,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect("/");
   }
 
+  const pending = await getPendingOrders();
+
   const adminName =
     [profile.first_name, profile.last_name].filter(Boolean).join(" ") ||
     profile.email ||
@@ -26,7 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const adminRole = ROLE_LABELS[profile.role] ?? "Admin";
 
   return (
-    <AdminLayoutClient adminName={adminName} adminRole={adminRole}>
+    <AdminLayoutClient adminName={adminName} adminRole={adminRole} pending={pending}>
       {children}
     </AdminLayoutClient>
   );

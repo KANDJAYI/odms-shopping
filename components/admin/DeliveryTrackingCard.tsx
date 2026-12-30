@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MapPin, Clock, Package } from "lucide-react";
-import { getWhatsAppUrl } from "@/lib/utils";
+import { getCustomerWhatsAppUrl } from "@/lib/utils";
 import type { Order } from "@/types";
 
 interface Props {
@@ -105,7 +105,7 @@ export default function DeliveryTrackingCard({ recentDelivery }: Props) {
                 Gérer les livraisons
               </Link>
               <Link
-                href={getWhatsAppUrl(`Bonjour, concernant la livraison de la commande ${recentDelivery.order_number}`)}
+                href={getCustomerWhatsAppUrl(recentDelivery.customer_phone, `Bonjour, concernant la livraison de la commande ${recentDelivery.order_number}`)}
                 target="_blank"
                 className="flex items-center justify-center gap-1.5 w-full border border-gray-200 text-[#0F172A] text-sm font-medium py-2.5 rounded-xl hover:border-green transition-colors"
               >

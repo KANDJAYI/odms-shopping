@@ -28,13 +28,14 @@ import {
   ChevronDown,
   ExternalLink,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
+import type { PendingOrder } from "@/lib/supabase/queries";
 import { SITE_EMAIL, SITE_PHONE } from "@/lib/constants";
 import { signOut } from "@/lib/supabase/actions";
 
-const NAV: { href: string; label: string; icon: typeof LayoutDashboard; badge?: number; chevron?: boolean }[] = [
+const NAV: { href: string; label: string; icon: typeof LayoutDashboard; chevron?: boolean }[] = [
   { href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { href: "/admin/commandes", label: "Commandes", icon: ShoppingBag, badge: 24 },
+  { href: "/admin/commandes", label: "Commandes", icon: ShoppingBag },
   { href: "/admin/produits", label: "Produits", icon: Package, chevron: true },
   { href: "/admin/categories", label: "Catégories", icon: Tag, chevron: true },
   { href: "/admin/marques", label: "Marques", icon: Award },
@@ -51,14 +52,7 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; badge?: 
   { href: "/admin/reglages", label: "Réglages boutique", icon: Store },
 ];
 
-const NOTIFICATIONS = [
-  { title: "Nouvelle commande", desc: "ODMS-2025-3421 · Marie K.", time: "Il y a 15 min", color: "bg-blue-500" },
-  { title: "Stock faible", desc: "AirPods Pro 2 · 4 unités restantes", time: "Il y a 1 h", color: "bg-orange-500" },
-  { title: "Commande livrée", desc: "ODMS-2025-3418 · Franck L.", time: "Il y a 2 h", color: "bg-green" },
-  { title: "Nouveau client", desc: "Sandra Obame s'est inscrite", time: "Il y a 3 h", color: "bg-purple-500" },
-];
-
-export default function AdminLayoutClient({ children, adminName, adminRole }: { children: React.ReactNode; adminName: string; adminRole: string }) {
+export default function AdminLayoutClient({ children, adminName, adminRole, pending }: { children: React.ReactNode; adminName: string; adminRole: string; pending: { count: number; latest: PendingOrder[] } }) {
   const pathname = usePathname();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -86,12 +80,12 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
     }
   };
 
-  const Sidebar = () => (
+  const sidebar = (
     <div className="flex flex-col h-full bg-night">
       {/* Logo */}
       <div className="px-4 py-3 flex items-center justify-between border-b border-white/10">
         <Link href="/admin/dashboard" className="flex items-center">
-          <Image src="/logo1.png" alt="Odm's Shopping" width={120} height={80} className="h-9 w-auto object-contain" />
+          <Image src="/img/logo.webp" alt="Odm's Shopping" width={227} height={160} className="h-9 w-auto object-contain" />
         </Link>
         <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-gray-400 hover:text-white">
           <X size={18} />
@@ -100,7 +94,8 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
 
       {/* Nav */}
       <nav className="flex-1 px-2.5 py-2 overflow-y-auto scrollbar-hide">
-        {NAV.map(({ href, label, icon: Icon, badge, chevron }) => {
+        {NAV.map(({ href, label, icon: Icon, chevron }) => {
+          const badge = href === "/admin/commandes" && pending.count > 0 ? pending.count : undefined;
           const isActive = pathname === href || pathname.startsWith(href + "/");
           return (
             <Link
@@ -133,7 +128,7 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
         <div className="bg-white/5 border border-white/10 rounded-xl p-2.5 text-center">
           <div className="flex items-center justify-center gap-1.5 mb-1.5">
             <div className="w-7 h-7 bg-white/10 rounded-md flex items-center justify-center shrink-0">
-              <Image src="/logo1.png" alt="" width={48} height={32} className="h-5 w-auto object-contain" />
+              <Image src="/img/logo.webp" alt="" width={227} height={160} className="h-5 w-auto object-contain" />
             </div>
             <span className="text-white font-bold text-xs">Odm&apos;s Shopping</span>
           </div>
@@ -154,7 +149,7 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
     <div className="flex h-screen bg-[#F8FAFC] overflow-hidden">
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex lg:w-52 flex-col shrink-0">
-        <Sidebar />
+        {sidebar}
       </aside>
 
       {/* Mobile sidebar */}
@@ -162,7 +157,7 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
           <aside className="absolute left-0 top-0 bottom-0 w-64 flex flex-col">
-            <Sidebar />
+            {sidebar}
           </aside>
         </div>
       )}
@@ -178,12 +173,12 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
           {/* Titre + welcome */}
           <div className="hidden md:block shrink-0">
             <h1 className="font-bold text-lg flex items-center gap-2 leading-none">
-              Tableau de bord
+              {NAV.find((n) => pathname.startsWith(n.href))?.label ?? "Administration"}
               <span className="w-5 h-5 bg-green rounded-full flex items-center justify-center">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3"><path d="M20 6 9 17l-5-5"/></svg>
               </span>
             </h1>
-            <p className="text-gray-400 text-xs mt-0.5">Bienvenue, Administrateur 👋</p>
+            <p className="text-gray-400 text-xs mt-0.5">Bienvenue, {adminName}</p>
           </div>
 
           {/* Recherche */}
@@ -194,7 +189,8 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher (produit, commande, client...)"
+                placeholder="Rechercher un produit"
+                aria-label="Rechercher un produit"
                 className="bg-transparent text-sm outline-none flex-1 text-white placeholder-gray-400 min-w-0"
               />
             </div>
@@ -217,24 +213,21 @@ export default function AdminLayoutClient({ children, adminName, adminRole }: { 
               aria-label="Notifications"
             >
               <Bell size={20} className="text-gray-300" />
-              <span className="absolute top-0.5 right-0.5 bg-green text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">{NOTIFICATIONS.length}</span>
+              {pending.count > 0 && <span className="absolute top-0.5 right-0.5 bg-green text-white text-[10px] font-bold rounded-full min-w-4 h-4 px-1 flex items-center justify-center">{pending.count}</span>}
             </button>
             {notifOpen && (
               <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden z-50 text-[#0F172A]">
                 <div className="flex items-center justify-between px-4 py-3 border-b border-gray-50">
                   <p className="font-bold text-sm">Notifications</p>
-                  <span className="text-xs text-green font-medium">{NOTIFICATIONS.length} nouvelles</span>
+                  <span className="text-xs text-green font-medium">{pending.count} en attente</span>
                 </div>
                 <div className="max-h-80 overflow-y-auto">
-                  {NOTIFICATIONS.map((n, i) => (
-                    <div key={i} className="flex gap-3 px-4 py-3 hover:bg-gray-50 transition-colors border-b border-gray-50 last:border-0">
-                      <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${n.color}`} />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">{n.title}</p>
-                        <p className="text-xs text-text-secondary truncate">{n.desc}</p>
-                        <p className="text-[10px] text-gray-400 mt-0.5">{n.time}</p>
-                      </div>
-                    </div>
+                  {pending.latest.length === 0 && <p className="px-4 py-6 text-sm text-text-secondary">Aucune commande en attente</p>}
+                  {pending.latest.map((o) => (
+                    <Link key={o.id} href="/admin/commandes" onClick={() => setNotifOpen(false)} className="block px-4 py-3 hover:bg-gray-50 border-b border-gray-50">
+                      <p className="text-sm font-medium">{o.order_number}</p>
+                      <p className="text-xs text-text-secondary truncate">{o.customer_name}, {formatDate(o.created_at)}</p>
+                    </Link>
                   ))}
                 </div>
                 <Link href="/admin/commandes" onClick={() => setNotifOpen(false)} className="block text-center py-2.5 text-sm text-green font-medium hover:bg-gray-50 transition-colors">

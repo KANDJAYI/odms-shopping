@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
-import { MessageCircle, Search, Users } from "lucide-react";
-import Link from "next/link";
-import { formatPrice, getWhatsAppUrl } from "@/lib/utils";
+import { Search, Users } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/brands";
+import { normalize } from "@/lib/catalog/filter";
+import { getCustomerWhatsAppUrl } from "@/lib/utils";
 import { getAdminProfiles } from "@/lib/supabase/queries";
 
 export const metadata: Metadata = { title: "Gestion clients" };
 
-export default async function AdminClientsPage() {
+export default async function AdminClientsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q = "" } = await searchParams;
   const profiles = await getAdminProfiles();
-  const customers = profiles.filter((p) => p.role === "customer");
+  const customers = profiles.filter(
+    (p) => p.role === "customer" && normalize([p.first_name, p.last_name, p.email, p.phone].join(" ")).includes(normalize(q))
+  );
 
   return (
     <div>
@@ -17,14 +21,17 @@ export default async function AdminClientsPage() {
           <h1 className="text-xl font-bold text-[#0F172A]">Clients</h1>
           <p className="text-text-secondary text-sm mt-0.5">{customers.length} clients enregistrés</p>
         </div>
-        <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2 w-56">
+        <form className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2 w-56">
           <Search size={15} className="text-gray-400" />
           <input
-            type="text"
+            type="search"
+            name="q"
+            defaultValue={q}
+            aria-label="Rechercher un client"
             placeholder="Rechercher un client..."
-            className="bg-transparent text-sm outline-none flex-1 text-[#0F172A]"
+            className="bg-transparent text-sm outline-none flex-1 min-w-0 text-[#0F172A]"
           />
-        </div>
+        </form>
       </div>
 
       {customers.length === 0 ? (
@@ -85,14 +92,15 @@ export default async function AdminClientsPage() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-1">
                           {c.phone && (
-                            <Link
-                              href={getWhatsAppUrl(`Bonjour ${c.first_name ?? ""}`)}
+                            <a
+                              href={getCustomerWhatsAppUrl(c.phone, `Bonjour ${c.first_name ?? ""}`)}
+                              rel="noopener noreferrer"
                               target="_blank"
                               className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-[#25D366] transition-colors"
                               title="WhatsApp"
                             >
-                              <MessageCircle size={15} />
-                            </Link>
+                              <WhatsAppIcon size={16} />
+                            </a>
                           )}
                         </div>
                       </td>

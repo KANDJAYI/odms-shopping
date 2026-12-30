@@ -43,8 +43,8 @@ export interface Brand {
 
 export interface Product {
   id: string;
-  category_id: string;
-  brand_id?: string;
+  category_id: string | null;
+  brand_id?: string | null;
   name: string;
   slug: string;
   description?: string;
@@ -57,6 +57,8 @@ export interface Product {
   is_featured: boolean;
   is_new: boolean;
   is_promo: boolean;
+  seo_title?: string | null;
+  seo_description?: string | null;
   status: ProductStatus;
   category?: Category;
   brand?: Brand;
@@ -99,6 +101,7 @@ export interface Order {
   delivery_city: string;
   delivery_district: string;
   delivery_address_details?: string;
+  delivery_landmark?: string | null;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
   order_status: OrderStatus;
@@ -109,6 +112,7 @@ export interface Order {
   estimated_delivery_date?: string;
   created_at: string;
   items?: OrderItem[];
+  tracking?: { status: string; message?: string; created_at: string }[];
 }
 
 export interface OrderItem {

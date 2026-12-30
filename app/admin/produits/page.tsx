@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { Plus, Pencil, Eye, Trash2, Package } from "lucide-react";
+import { Plus, Pencil, Eye, Package } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { getAdminProducts } from "@/lib/supabase/queries";
-import { adminDeleteProduct } from "@/lib/supabase/actions";
+import { adminDeleteProduct } from "@/lib/supabase/admin-actions";
+import ConfirmDelete from "@/components/admin/ConfirmDelete";
+import { matchesSearch } from "@/lib/catalog/filter";
 
 export const metadata: Metadata = { title: "Gestion produits" };
 
@@ -22,15 +24,17 @@ const STATUS_LABELS: Record<string, string> = {
   hidden:       "Masqué",
 };
 
-export default async function AdminProduitsPage() {
-  const products = await getAdminProducts();
+export default async function AdminProduitsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q } = await searchParams;
+  const all = await getAdminProducts();
+  const products = q ? all.filter((p) => matchesSearch(p, q)) : all;
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">Gestion des produits</h1>
-          <p className="text-sm text-[#64748B] mt-0.5">{products.length} produits</p>
+          <p className="text-sm text-[#64748B] mt-0.5">{products.length} produit{products.length > 1 ? "s" : ""}{q && <> pour « {q} ». <Link href="/admin/produits" className="underline">Tout afficher</Link></>}</p>
         </div>
         <Link
           href="/admin/produits/nouveau"
@@ -44,7 +48,7 @@ export default async function AdminProduitsPage() {
       {products.length === 0 ? (
         <div className="bg-white rounded-2xl border border-gray-100 p-16 text-center">
           <Package size={48} className="mx-auto text-gray-200 mb-4" />
-          <p className="font-semibold text-[#0F172A] mb-2">Aucun produit</p>
+          <p className="font-semibold text-[#0F172A] mb-2">{q ? "Aucun produit trouvé" : "Aucun produit"}</p>
           <p className="text-[#64748B] text-sm mb-6">Ajoutez votre premier produit pour commencer à vendre</p>
           <Link href="/admin/produits/nouveau" className="bg-[#16A34A] text-white px-5 py-2.5 rounded-xl text-sm font-medium hover:bg-[#15803d] transition-colors">
             Ajouter un produit
@@ -130,18 +134,7 @@ export default async function AdminProduitsPage() {
                         >
                           <Pencil size={15} />
                         </Link>
-                        <form action={adminDeleteProduct.bind(null, product.id)}>
-                          <button
-                            type="submit"
-                            className="p-1.5 rounded-lg hover:bg-red-50 text-gray-500 hover:text-[#EF4444] transition-colors"
-                            title="Supprimer"
-                            onClick={(e) => {
-                              if (!confirm(`Supprimer "${product.name}" ?`)) e.preventDefault();
-                            }}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </form>
+                        <ConfirmDelete name={product.name} action={adminDeleteProduct.bind(null, product.id)} />
                       </div>
                     </td>
                   </tr>

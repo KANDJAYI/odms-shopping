@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, MessageCircle } from "lucide-react";
-import { formatPrice, formatDate, getWhatsAppUrl } from "@/lib/utils";
+import { Eye } from "lucide-react";
+import { WhatsAppIcon } from "@/components/icons/brands";
+import { formatPrice, formatDate, getCustomerWhatsAppUrl } from "@/lib/utils";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
-import { adminUpdateOrderStatus } from "@/lib/supabase/actions";
+import { adminUpdateOrderStatus } from "@/lib/supabase/admin-actions";
 import type { Order } from "@/types";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -42,11 +43,12 @@ export default function CommandesContent({ initialOrders }: { initialOrders: Ord
 
   async function handleStatusChange(orderId: string, newStatus: string) {
     setUpdating(orderId);
-    await adminUpdateOrderStatus(orderId, newStatus);
+    const { error } = await adminUpdateOrderStatus(orderId, newStatus).catch(() => ({ error: "Connexion interrompue." }));
+    setUpdating(null);
+    if (error) { alert(`Statut non modifié : ${error}`); return; }
     setOrders((prev) =>
       prev.map((o) => o.id === orderId ? { ...o, order_status: newStatus as Order["order_status"] } : o)
     );
-    setUpdating(null);
   }
 
   return (
@@ -155,13 +157,13 @@ export default function CommandesContent({ initialOrders }: { initialOrders: Ord
                           <Eye size={15} />
                         </Link>
                         <Link
-                          href={getWhatsAppUrl(`Bonjour ${order.customer_name}, votre commande ${order.order_number} est en cours de traitement.`)}
+                          href={getCustomerWhatsAppUrl(order.customer_phone, `Bonjour ${order.customer_name}, votre commande ${order.order_number} est en cours de traitement.`)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-[#25D366] transition-colors"
                           title="Contacter sur WhatsApp"
                         >
-                          <MessageCircle size={15} />
+                          <WhatsAppIcon size={16} />
                         </Link>
                       </div>
                     </td>

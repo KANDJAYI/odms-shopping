@@ -63,6 +63,7 @@ function buildSalesChartData(orders: Order[]): SalesChartData {
   const weekLabels = ["S-3", "S-2", "S-1", "Cette sem."];
 
   for (const order of orders) {
+    if (order.order_status === "cancelled" || order.order_status === "returned") continue;
     const amount = order.total_amount ?? 0;
     const orderDate = new Date(order.created_at);
 
@@ -116,9 +117,13 @@ export default async function AdminDashboardPage() {
   const statusCounts   = buildStatusCounts(allOrders);
 
   return (
-    <div className="space-y-4 text-[13px]" style={{ zoom: 0.65 }}>
+    <div className="space-y-4 text-[13px]">
       {/* Barre période / export */}
-      <DashboardToolbar />
+      <DashboardToolbar rows={[
+        ["Ventes livrées (FCFA)", stats.totalRevenue], ["Commandes totales", stats.totalOrders], ["Commandes en attente", stats.pendingOrders],
+        ["Commandes livrées", stats.deliveredOrders], ["Commandes annulées", stats.cancelledOrders], ["Clients inscrits", stats.totalCustomers],
+        ["Panier moyen (FCFA)", Math.round(stats.avgOrderValue)], ["Produits en stock faible", stats.lowStockCount],
+      ]} />
 
       {/* KPI — 2 cards graphiques + 4 cards stats */}
       <div className="grid grid-cols-2 lg:grid-cols-8 gap-4 items-stretch">

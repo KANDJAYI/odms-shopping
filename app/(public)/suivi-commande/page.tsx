@@ -1,23 +1,13 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import SuiviContent from "./SuiviContent";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Suivi de commande",
-  description: "Suivez l'état de votre commande Odm's Shopping partout au Gabon.",
+  description: "Suivez votre commande Odm's Shopping avec son numéro et votre téléphone, sans créer de compte.",
+  alternates: { canonical: "/suivi-commande" },
 };
 
 export default function SuiviCommandePage() {
-  return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-[#F8FAFC]">
-        <div className="bg-[#020B27] text-white py-14 px-4">
-          <div className="max-w-4xl mx-auto text-center">
-            <div className="h-10 w-64 bg-white/20 rounded-xl animate-pulse mx-auto mb-4" />
-          </div>
-        </div>
-      </div>
-    }>
-      <SuiviContent />
-    </Suspense>
-  );
+  return <Suspense fallback={<div className="min-h-[70vh]" />}><SuiviContent /></Suspense>;
 }

@@ -1,123 +1,78 @@
 "use client";
 
+import { ViewTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ShoppingCart, Heart } from "lucide-react";
-import { formatPrice, calculateDiscount, cn } from "@/lib/utils";
-import type { Product } from "@/types";
+import { Package, Plus, SlidersHorizontal } from "lucide-react";
+import WishlistButton from "./WishlistButton";
+import { discountOf, inStock } from "@/lib/catalog/filter";
+import { addToast, openCartDrawer } from "@/lib/ui-actions";
+import { cn, formatPrice } from "@/lib/utils";
 import { useCartStore } from "@/stores/cart";
-import { openCartDrawer, addToast } from "@/lib/ui-actions";
+import type { Product } from "@/types";
 
 interface ProductCardProps {
   product: Product;
-  className?: string;
+  /** Préfixe des transitions : un même produit peut apparaître dans deux rayons de la page. */
+  shelf?: string;
+  eager?: boolean;
+  layout?: "grid" | "list";
 }
 
-export default function ProductCard({ product, className }: ProductCardProps) {
-  const items    = useCartStore((s) => s.items);
-  const _addItem = useCartStore((s) => s.addItem);
+const action = "relative z-10 grid place-items-center w-11 h-11 shrink-0 rounded-xl bg-night text-white transition-colors hover:bg-green-light hover:text-night";
 
-  const discount = product.old_price
-    ? calculateDiscount(product.old_price, product.current_price)
-    : 0;
+export default function ProductCard({ product, shelf, eager, layout = "grid" }: ProductCardProps) {
+  const addItem = useCartStore((s) => s.addItem);
+  const discount = discountOf(product);
+  const available = inStock(product);
+  const hasOptions = !!product.variants?.length;
+  const href = `/produit/${product.slug}`;
+  const list = layout === "list";
 
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const existing = items.find((i) => i.product.id === product.id);
-    _addItem(product);
-    openCartDrawer();
-    addToast(
-      existing
-        ? { type: "info",    title: "Quantité mise à jour", message: product.name }
-        : { type: "success", title: "Ajouté au panier",     message: product.name }
-    );
+  const handleAdd = () => {
+    if (addItem(product)) openCartDrawer();
+    else addToast({ type: "warning", title: "Stock maximum atteint", message: product.name });
   };
 
-  return (
-    <div className={cn(
-      "bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden group flex flex-col",
-      className
-    )}>
-      {/* Image */}
-      <Link href={`/produit/${product.slug}`} className="relative block aspect-square bg-white overflow-hidden p-3">
-        {product.main_image_url ? (
-          <Image
-            src={product.main_image_url}
-            alt={product.name}
-            fill
-            className="object-contain p-3 group-hover:scale-105 transition-transform duration-500"
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-6xl text-gray-200">📦</div>
-        )}
-
-        {/* Badges */}
-        <div className="absolute top-2.5 left-2.5 flex flex-col gap-1.5 z-10">
-          {product.is_new && (
-            <span className="bg-green text-white text-[10px] font-bold px-2.5 py-1 rounded-md uppercase tracking-wide">Nouveau</span>
-          )}
-          {product.is_promo && discount > 0 && (
-            <span className="bg-green text-white text-[10px] font-bold px-2.5 py-1 rounded-md">-{discount}%</span>
-          )}
-        </div>
-
-        {/* Wishlist */}
-        <button
-          className="absolute top-2.5 right-2.5 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-sm text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors z-10"
-          aria-label="Ajouter aux favoris"
-          onClick={(e) => e.preventDefault()}
-        >
-          <Heart size={15} />
-        </button>
-      </Link>
-
-      {/* Content */}
-      <div className="px-4 pb-4 pt-1 flex flex-col flex-1">
-        <Link href={`/produit/${product.slug}`}>
-          <h3 className="text-sm font-bold text-[#0F172A] mb-0.5 line-clamp-1 hover:text-green transition-colors">
-            {product.name}
-          </h3>
-        </Link>
-
-        {product.category && (
-          <p className="text-xs text-text-secondary mb-3">
-            {product.category.name
-              .replace("Chaussures ", "")
-              .replace("Vêtements ", "")
-              .replace("Accessoires ", "")}
-          </p>
-        )}
-
-        {/* Price + cart */}
-        <div className="mt-auto flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[15px] font-extrabold text-[#0F172A] leading-none">
-              {formatPrice(product.current_price)}
-            </p>
-            {product.old_price && (
-              <p className="text-[11px] text-gray-400 line-through mt-1">
-                {formatPrice(product.old_price)}
-              </p>
-            )}
-          </div>
-
-          <button
-            onClick={handleAddToCart}
-            disabled={product.stock_quantity === 0}
-            aria-label="Ajouter au panier"
-            className={cn(
-              "w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors",
-              product.stock_quantity > 0
-                ? "bg-night text-white hover:bg-green"
-                : "bg-gray-100 text-gray-300 cursor-not-allowed"
-            )}
-          >
-            <ShoppingCart size={16} />
-          </button>
-        </div>
+  const photo = (
+    <div className={cn("relative overflow-hidden rounded-2xl bg-[#EEF1F5] grid place-items-center", list ? "w-32 sm:w-48 aspect-square shrink-0" : "aspect-[4/5]")}>
+      {product.main_image_url ? (
+        <Image
+          src={product.main_image_url} alt="" fill loading={eager ? "eager" : "lazy"}
+          sizes={list ? "192px" : "(max-width: 640px) 48vw, (max-width: 1024px) 32vw, 300px"}
+          className={cn("object-cover transition-transform duration-700 ease-out-soft group-hover:scale-[1.045]", !available && "opacity-55 grayscale")}
+        />
+      ) : <Package size={40} strokeWidth={1.2} className="text-slate-400" aria-hidden="true" />}
+      <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5 text-xs font-bold">
+        {!available ? <span className="rounded-md bg-white px-2 py-1 text-ink">Épuisé</span> : <>
+          {discount > 0 && <span className="rounded-md bg-red px-2 py-1 text-white tabular-nums">-{discount} %</span>}
+          {product.is_new && <span className="rounded-md bg-green-light px-2 py-1 text-night">Nouveau</span>}
+        </>}
       </div>
     </div>
+  );
+
+  return (
+    <article className={cn("group relative", list ? "flex gap-4 sm:gap-7 items-center" : "flex flex-col")}>
+      {shelf ? photo : <ViewTransition name={`photo-${product.id}`} share="product-photo" default="none">{photo}</ViewTransition>}
+      <WishlistButton productId={product.id} name={product.name} className={cn("absolute z-10", list ? "top-2 left-[5.1rem] sm:left-[8.9rem]" : "top-2 right-2")} />
+
+      <div className={cn("flex-1 min-w-0", !list && "pt-3.5")}>
+        <h3 className={cn("font-medium leading-snug line-clamp-2", list ? "text-lg" : "text-[15px]")}>
+          <Link href={href} className="after:absolute after:inset-0 after:rounded-2xl">{product.name}</Link>
+        </h3>
+        <p className="text-[13px] text-text-secondary mt-0.5 truncate">{product.brand?.name ?? product.category?.name}</p>
+        {list && product.short_description && <p className="mt-2 max-w-xl text-text-secondary line-clamp-2 max-sm:hidden">{product.short_description}</p>}
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+            <span className={cn("font-bold tracking-tight text-[17px]", discount > 0 && "text-green-deep")}>{formatPrice(product.current_price)}</span>
+            {discount > 0 && <s className="text-[13px] text-text-secondary">{formatPrice(product.old_price!)}</s>}
+          </p>
+          {available && (hasOptions
+            ? <Link href={href} className={action} aria-label={`Choisir une option pour ${product.name}`} title="Choisir une option"><SlidersHorizontal size={17} /></Link>
+            : <button onClick={handleAdd} className={action} aria-label={`Ajouter ${product.name} au panier`} title="Ajouter au panier"><Plus size={20} /></button>)}
+        </div>
+      </div>
+    </article>
   );
 }

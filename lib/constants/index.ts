@@ -37,5 +37,17 @@ export const NAV_LINKS = [
   { label: "Boutique", href: "/boutique" },
   { label: "Nouveautés", href: "/nouveautes" },
   { label: "Promotions", href: "/promotions" },
+  { label: "Suivi commande", href: "/suivi-commande" },
   { label: "Contact", href: "/contact" },
 ] as const;
+
+export const SOCIAL_LINKS = {
+  facebook: "https://www.facebook.com/odmsshopping",
+  instagram: "https://www.instagram.com/odms.shopping",
+  tiktok: "https://www.tiktok.com/@odmsshopping",
+  maps: "https://maps.google.com/?q=Libreville,Gabon",
+} as const;
+
+export const PAYMENT_LABELS: Record<string, string> = Object.fromEntries(
+  PAYMENT_METHODS.map((m) => [m.id, m.label])
+);

@@ -1,31 +1,24 @@
 import { createClient } from "@/lib/supabase/server";
+import { safeRedirect } from "@/lib/utils/safe-redirect";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/compte";
+  const next = searchParams.get("next");
 
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error && data.user) {
-      // Rediriger l'admin vers son espace
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", data.user.id)
-        .single();
+      if (next) return NextResponse.redirect(new URL(safeRedirect(next), origin));
 
-      const destination =
-        profile?.role === "admin" || profile?.role === "super_admin"
-          ? "/admin/dashboard"
-          : next;
-
-      return NextResponse.redirect(`${origin}${destination}`);
+      const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
+      const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+      return NextResponse.redirect(new URL(isAdmin ? "/admin/dashboard" : "/compte", origin));
     }
   }
 
-  return NextResponse.redirect(`${origin}/connexion?error=callback`);
+  return NextResponse.redirect(new URL("/connexion?error=callback", origin));
 }
