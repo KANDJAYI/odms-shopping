@@ -229,7 +229,7 @@ export default function AdminLayoutClient({
 
       {/* Marque bas (carte) */}
       {!collapsed && (
-      <div className="px-2.5 pb-3">
+      <div className="px-2.5 pb-3 [@media(max-height:640px)]:hidden">
         <div className="bg-white/5 border border-white/10 rounded-lg p-2.5 text-center">
           <div className="flex items-center justify-center gap-1.5 mb-1.5">
             <div className="w-7 h-7 bg-white/10 rounded-md flex items-center justify-center shrink-0">
@@ -277,7 +277,7 @@ export default function AdminLayoutClient({
           </button>
 
           {/* Recherche */}
-          <form onSubmit={handleSearch} className="flex-1 max-w-sm mx-auto">
+          <form onSubmit={handleSearch} className="flex-1 min-w-0 max-w-sm mx-auto">
             <div className="flex items-center gap-2 bg-white/10 border border-white/10 rounded-lg px-3 py-2 focus-within:border-green-light transition-colors">
               <Search size={16} className="text-gray-400 shrink-0" />
               <input
@@ -373,7 +373,7 @@ export default function AdminLayoutClient({
         </header>
 
         {/* Contenu */}
-        <main className={cn("flex-1 overflow-y-auto p-4 md:p-6", pathname === "/admin/dashboard" && "bg-[#060B18]")}>{children}</main>
+        <main className={cn("flex-1 overflow-y-auto overflow-x-hidden p-4", pathname === "/admin/dashboard" ? "bg-[#060B18]" : "md:p-6")}>{children}</main>
       </div>
     </div>
   );

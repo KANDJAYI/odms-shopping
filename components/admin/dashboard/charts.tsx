@@ -16,6 +16,34 @@ function niceMax(max: number): number {
   return [1, 2, 4, 6, 8, 10].map((n) => n * unit).find((n) => n >= max && n % 2 === 0) ?? max;
 }
 
+/** Courbe lissée qui ne dépasse jamais les valeurs (cubique monotone), en pour cent du cadre. */
+function smooth(points: [number, number][]): string {
+  if (points.length < 2) return "";
+  const slope = points.slice(1).map(([x, y], i) => (y - points[i][1]) / (x - points[i][0]));
+  const tangent = points.map((_, i) => {
+    const a = slope[i - 1], b = slope[i];
+    if (a === undefined) return b;
+    if (b === undefined) return a;
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  return points.reduce((d, [x, y], i) => {
+    if (!i) return `M${x} ${y}`;
+    const [px, py] = points[i - 1], third = (x - px) / 3;
+    return `${d}C${px + third} ${py + tangent[i - 1] * third} ${x - third} ${y - tangent[i] * third} ${x} ${y}`;
+  }, "");
+}
+
+/** Relief de tendance en fond de carte : sans trait, pour ne pas barrer le texte posé dessus. */
+export function Sparkline({ values }: { values: number[] }) {
+  const max = Math.max(1, ...values);
+  const line = smooth(values.map((v, i) => [(i / Math.max(1, values.length - 1)) * 100, 96 - (v / max) * 88]));
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="block h-full w-full" fill="none">
+      {line && <path d={`${line}L100 100L0 100Z`} fill="#fff" opacity=".16" />}
+    </svg>
+  );
+}
+
 /** Un seul arrêt au clavier par graphique ; les flèches parcourent les points. */
 function usePicker(count: number) {
   const [active, setActive] = useState<number | null>(null);
@@ -83,21 +111,22 @@ export function OrdersLine({ series, current, previous }: { series: SeriesPoint[
   const max = niceMax(Math.max(...series.map((p) => Math.max(p.orders ?? 0, p.previous))));
   const x = (i: number) => (i / (series.length - 1)) * 100;
   const y = (value: number) => 100 - (value / max) * 100;
-  const path = (values: (number | null)[]) => values.flatMap((v, i) => (v === null ? [] : [`${i ? "L" : "M"}${x(i).toFixed(2)} ${y(v).toFixed(2)}`])).join("");
+  const path = (values: (number | null)[]) => smooth(values.flatMap((v, i): [number, number][] => (v === null ? [] : [[x(i), y(v)]])));
   const now = series.map((p) => p.orders), last = now.filter((v) => v !== null).length - 1;
   const point = active === null ? null : series[active];
   const every = Math.ceil(series.length / 4);
 
   return (
-    <div className="flex min-h-48 flex-1 flex-col pl-6">
+    <div className="flex min-h-36 flex-1 flex-col pl-6">
       <div
         {...keyboard} role="img" onPointerMove={(e) => pick(e, "point")} onPointerDown={(e) => pick(e, "point")}
         aria-label={`Nombre de commandes, ${current.toLowerCase()} comparé à ${previous.toLowerCase()}. Flèches gauche et droite pour lire chaque point.`}
-        className="relative min-h-36 flex-1 touch-pan-y rounded-sm"
+        className="relative min-h-24 flex-1 touch-pan-y rounded-sm"
       >
         <Scale max={max} />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full overflow-visible" fill="none" strokeLinejoin="round" strokeLinecap="round">
-          {last > 0 && <path d={`${path(now)}L${x(last)} 100L0 100Z`} fill={BLUE} opacity=".12" />}
+          <defs><linearGradient id="orders-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={BLUE} stopOpacity=".38" /><stop offset="1" stopColor={BLUE} stopOpacity="0" /></linearGradient></defs>
+          {last > 0 && <path d={`${path(now)}L${x(last)} 100L0 100Z`} fill="url(#orders-fill)" />}
           <path d={path(series.map((p) => p.previous))} stroke={ORANGE} strokeWidth="2" vectorEffect="non-scaling-stroke" />
           <path d={path(now)} stroke={BLUE} strokeWidth="2" vectorEffect="non-scaling-stroke" />
         </svg>
@@ -131,18 +160,18 @@ export function HourBars({ hours }: { hours: HourSlot[] }) {
   const total = (h: HourSlot) => h.cash + h.airtel + h.moov;
   const max = niceMax(Math.max(...hours.map(total)));
   return (
-    <div className="flex min-h-44 flex-1 flex-col pl-6">
+    <div className="flex min-h-36 flex-1 flex-col pl-6">
       <div
         {...keyboard} role="img" onPointerMove={(e) => pick(e, "band")} onPointerDown={(e) => pick(e, "band")}
         aria-label="Commandes par tranche de deux heures et par moyen de paiement. Flèches gauche et droite pour lire chaque tranche."
-        className="relative min-h-32 flex-1 touch-pan-y rounded-sm"
+        className="relative min-h-24 flex-1 touch-pan-y rounded-sm"
       >
         <Scale max={max} />
         <div className="absolute inset-0 flex">
           {hours.map((slot, i) => (
             <div key={slot.label} className={cn("flex h-full flex-1 flex-col-reverse items-center gap-0.5 transition-opacity", active !== null && active !== i && "opacity-45")}>
               {METHODS.filter(([key]) => slot[key] > 0).map(([key, color], n, shown) => (
-                <span key={key} className={cn("w-[62%] max-w-6 transition-[height] duration-500", n === shown.length - 1 && "rounded-t-sm")} style={{ height: `${(slot[key] / max) * 100}%`, background: color }} />
+                <span key={key} className={cn("w-[62%] max-w-4 transition-[height] duration-500", n === shown.length - 1 && "rounded-t-sm")} style={{ height: `${(slot[key] / max) * 100}%`, background: color }} />
               ))}
             </div>
           ))}
@@ -164,26 +193,31 @@ export function GabonMap({ cities }: { cities: PeriodData["cities"] }) {
   const max = Math.max(1, ...cities.map((c) => c.orders));
   const points = cities.map((c) => ({ ...c, ...cityPosition(c.name), r: 7 + 19 * Math.sqrt(c.orders / max) }));
   // Un nom n'apparaît que s'il ne recouvre pas celui d'une ville plus active.
-  const labelled = points.reduce<typeof points>((kept, p) => (kept.length < 4 && kept.every((k) => Math.abs(k.y - p.y) > 34 || Math.abs(k.x - p.x) > 190) ? [...kept, p] : kept), []);
+  const labelled = points.reduce<typeof points>((kept, p) => (kept.length < 4 && kept.every((k) => Math.abs(k.y - p.y) > 44 || Math.abs(k.x - p.x) > 230) ? [...kept, p] : kept), []);
   const shown = points.find((p) => p.name === active);
   const label = (p: (typeof points)[number]) => `${p.orders} commande${p.orders > 1 ? "s" : ""}`;
   return (
-    <div className="relative mx-auto w-full max-w-80">
+    <div className="relative mx-auto w-full max-w-44 @6xl:max-w-52">
       <svg viewBox={`-14 -6 ${GABON_VIEWBOX.width + 24} ${GABON_VIEWBOX.height + 12}`} className="w-full overflow-visible" role="group" aria-label="Carte du Gabon : commandes par ville">
-        <path d={GABON_PATH} fill="#233252" />
+        <defs>
+          <pattern id="map-dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="2.6" fill="#4b6796" /></pattern>
+          <radialGradient id="map-glow"><stop offset="0" stopColor={BLUE} stopOpacity=".55" /><stop offset="1" stopColor={BLUE} stopOpacity="0" /></radialGradient>
+        </defs>
+        <path d={GABON_PATH} fill="#1a2744" /><path d={GABON_PATH} fill="url(#map-dots)" />
+        {points.map((p) => <circle key={p.name} cx={p.x} cy={p.y} r={p.r * 2.4} fill="url(#map-glow)" />)}
         {points.map((p) => (
           <g key={p.name} tabIndex={0} role="img" aria-label={`${p.name} : ${label(p)}`} className="outline-none"
             onPointerEnter={() => setActive(p.name)} onPointerLeave={() => setActive(null)} onFocus={() => setActive(p.name)} onBlur={() => setActive(null)}>
             <circle cx={p.x} cy={p.y} r={Math.max(p.r, 20)} fill="transparent" />
-            <circle cx={p.x} cy={p.y} r={p.r} fill={BLUE} fillOpacity={active === p.name ? 0.95 : 0.7} stroke={active === p.name ? "#fff" : CARD} strokeWidth="3" />
+            <circle cx={p.x} cy={p.y} r={p.r} fill={BLUE} fillOpacity={active === p.name ? 1 : 0.9} stroke={active === p.name ? "#fff" : CARD} strokeWidth="3" />
           </g>
         ))}
         {labelled.map((p) => {
-          const left = p.x > 230, reach = p.r + 18 + p.name.length * 11;
+          const left = p.x > 230, reach = p.r + 18 + p.name.length * 14;
           // À côté du point, ou au-dessus si une autre ville se trouve sur le passage.
           const crossed = points.some((o) => o !== p && Math.abs(o.y - p.y) < o.r + 12 && (left ? o.x < p.x && o.x + o.r > p.x - reach : o.x > p.x && o.x - o.r < p.x + reach));
-          const x = crossed ? Math.max(-12, p.x - p.name.length * 5.5) : left ? p.x - p.r - 7 : p.x + p.r + 7;
-          return <text key={p.name} x={x} y={crossed ? p.y - p.r - 8 : p.y + 7} textAnchor={left && !crossed ? "end" : "start"} className="pointer-events-none fill-white text-[20px] font-semibold" stroke={CARD} strokeWidth="5" paintOrder="stroke">{p.name}</text>;
+          const x = crossed ? Math.max(-12, p.x - p.name.length * 7) : left ? p.x - p.r - 7 : p.x + p.r + 7;
+          return <text key={p.name} x={x} y={crossed ? p.y - p.r - 8 : p.y + 9} textAnchor={left && !crossed ? "end" : "start"} className="pointer-events-none fill-white text-[29px] font-semibold" stroke={CARD} strokeWidth="7" paintOrder="stroke">{p.name}</text>;
         })}
       </svg>
       {shown && <div className="absolute inset-x-0 top-3"><Tooltip at={(shown.x / GABON_VIEWBOX.width) * 100} title={shown.name} rows={[{ value: String(shown.orders), label: shown.orders > 1 ? "commandes" : "commande" }]} /></div>}
@@ -194,10 +228,10 @@ export function GabonMap({ cities }: { cities: PeriodData["cities"] }) {
 /** Le même contenu en chiffres, pour qui ne lit pas le graphique. */
 export function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
-    <div className="max-h-72 flex-1 overflow-auto" tabIndex={0} role="region" aria-label={caption}>
+    <div className="max-h-52 flex-1 overflow-auto" tabIndex={0} role="region" aria-label={caption}>
       <table className="w-full text-left text-xs">
         <caption className="sr-only">{caption}</caption>
-        <thead className="sticky top-0 bg-[#101A2E] text-[#a9b6cc]"><tr>{head.map((h, i) => <th key={h} scope="col" className={cn("py-1.5 font-medium", i > 0 && "pl-2 text-right")}>{h}</th>)}</tr></thead>
+        <thead className="sticky top-0 bg-[#131E36] text-[#a9b6cc]"><tr>{head.map((h, i) => <th key={h} scope="col" className={cn("py-1.5 font-medium", i > 0 && "pl-2 text-right")}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((row) => <tr key={row[0]} className="border-t border-white/8">{row.map((cell, i) => <td key={i} className={cn("py-1.5", i > 0 && "pl-2 text-right tabular-nums")}>{cell}</td>)}</tr>)}</tbody>
       </table>
     </div>
