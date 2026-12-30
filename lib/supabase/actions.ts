@@ -678,6 +678,17 @@ export async function adminUpdateSettings(formData: FormData) {
   return { success: true };
 }
 
+/** Objectif de ventes par jour, affiché au tableau de bord. 0 le retire. */
+export async function adminSetDailyGoal(amount: number): Promise<{ error?: string }> {
+  if (!Number.isInteger(amount) || amount < 0 || amount > 1_000_000_000) return { error: "Indiquez un montant entier en FCFA." };
+  const supabase = await adminClient();
+  const { error } = await supabase.from("settings")
+    .upsert({ key: "daily_sales_goal", value: amount, updated_at: new Date().toISOString() }, { onConflict: "key" });
+  if (error) return { error: error.message };
+  revalidatePath("/admin/dashboard");
+  return {};
+}
+
 // ─── ADMIN — REVIEWS ──────────────────────────────────────────────────────────
 
 export async function adminUpdateReviewApproval(id: string, is_approved: boolean) {

@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createClient } from "./server";
 import { createPublicClient } from "./public";
 import { DEFAULT_DELIVERY, type DeliverySettings } from "@/lib/catalog/delivery";
+import type { RawDashboard, RawOrder, RawProduct } from "@/lib/admin/dashboard";
 import type {
   Product, Category, Brand, Order, Profile, Address,
   Review, Payment, ContactMessage,
@@ -467,5 +468,62 @@ export async function getDeliverySettings(): Promise<DeliverySettings> {
   return {
     fee: read("delivery_fee", DEFAULT_DELIVERY.fee),
     freeFrom: read("free_delivery_threshold", DEFAULT_DELIVERY.freeFrom),
+  };
+}
+
+// ─── TABLEAU DE BORD ─────────────────────────────────────────────────────────
+
+const DASHBOARD_ORDER = `
+  id, order_number, customer_name, delivery_city, payment_method, payment_status, order_status, total_amount, created_at,
+  items:order_items(product_id, product_name, quantity, total_price),
+  tracking:order_tracking(status, created_at)
+`;
+
+/** Commandes des 60 derniers jours et toutes celles encore ouvertes, plus l'état de la boutique. */
+export async function getDashboardData(): Promise<RawDashboard> {
+  const supabase = await createClient();
+  const now = Date.now();
+  const since = new Date(now - 61 * 86_400_000).toISOString();
+
+  // Supabase renvoie au plus 1 000 lignes par requête.
+  let complete = true;
+  const check = (error: unknown) => { if (error) { complete = false; logError("getDashboardData", error); } };
+  const recentOrders = async () => {
+    const rows: RawOrder[] = [];
+    for (let from = 0; from < 10_000; from += 1000) {
+      const { data, error } = await supabase.from("orders").select(DASHBOARD_ORDER)
+        .gte("created_at", since).order("created_at", { ascending: false }).range(from, from + 999);
+      check(error);
+      if (error) break;
+      rows.push(...((data ?? []) as unknown as RawOrder[]));
+      if ((data ?? []).length < 1000) break;
+    }
+    return rows;
+  };
+  const readGoal = async () => {
+    const started = performance.now();
+    const { data, error } = await supabase.from("settings").select("value").eq("key", "daily_sales_goal").maybeSingle();
+    check(error);
+    return { goal: readSettingNumber(data?.value, 0), latency: Math.round(performance.now() - started) };
+  };
+
+  const [recent, open, products, customers, messages, reviews, { goal, latency }] = await Promise.all([
+    recentOrders(),
+    supabase.from("orders").select(DASHBOARD_ORDER).lt("created_at", since)
+      .in("order_status", ["pending", "confirmed", "preparing", "shipped", "out_for_delivery"]).order("created_at", { ascending: false }),
+    supabase.from("products").select("id, name, status, stock_quantity, main_image_url, category:categories(name), variants:product_variants(stock_quantity)"),
+    supabase.from("profiles").select("created_at").eq("role", "customer").gte("created_at", since),
+    supabase.from("contact_messages").select("id", { count: "exact", head: true }).eq("is_read", false),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_approved", false),
+    readGoal(),
+  ]);
+  for (const { error } of [open, products, customers, messages, reviews]) check(error);
+
+  return {
+    orders: [...recent, ...((open.data ?? []) as unknown as RawOrder[])],
+    products: (products.data ?? []) as unknown as RawProduct[],
+    customers: customers.data ?? [],
+    unreadMessages: messages.count ?? 0, pendingReviews: reviews.count ?? 0,
+    dailyGoal: goal > 0 ? goal : null, latency, now, complete,
   };
 }
