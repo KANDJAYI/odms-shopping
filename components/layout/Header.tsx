@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { useCurrentPath } from "@/hooks/useCurrentPath";
 import { useRef, useState } from "react";
 import { Menu, Search, ShoppingBag, User, X } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/brands";
@@ -16,7 +16,7 @@ import { openCartDrawer } from "@/lib/ui-actions";
 const iconBtn = "relative grid place-items-center w-11 h-11 rounded-xl hover:bg-white/10 transition-colors";
 
 export default function Header() {
-  const pathname = usePathname();
+  const pathname = useCurrentPath();
   const [menuOpen, setMenuOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const count = useCartCount();

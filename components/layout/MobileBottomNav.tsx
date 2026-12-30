@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useCurrentPath } from "@/hooks/useCurrentPath";
 import { Home, LayoutGrid, Search, ShoppingBag, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCartCount } from "@/stores/cart";
@@ -19,7 +19,7 @@ export const hasPurchaseBar = (pathname: string) =>
   pathname === "/panier" || pathname === "/checkout" || pathname.startsWith("/produit/");
 
 export default function MobileBottomNav() {
-  const pathname = usePathname();
+  const pathname = useCurrentPath();
   const count = useCartCount();
   if (hasPurchaseBar(pathname)) return null;
 
