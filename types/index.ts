@@ -186,7 +186,7 @@ export interface Review {
   is_approved: boolean;
   created_at: string;
   product?: Pick<Product, "id" | "name" | "slug" | "main_image_url">;
-  profile?: Pick<Profile, "first_name" | "last_name" | "email">;
+  profile?: Pick<Profile, "first_name" | "last_name" | "email" | "phone">;
 }
 
 export interface Payment {

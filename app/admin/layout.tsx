@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentProfile, getAdminOrders, getAdminProducts } from "@/lib/supabase/queries";
+import { getCurrentProfile, getAdminInbox, getAdminOrders, getAdminProducts } from "@/lib/supabase/queries";
 import AdminLayoutClient, { type AdminNotification } from "./AdminLayoutClient";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -36,7 +36,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const adminRole = ROLE_LABELS[profile.role] ?? "Admin";
 
   // Notifications réelles : commandes récentes + alertes de stock faible
-  const [orders, products] = await Promise.all([getAdminOrders(), getAdminProducts()]);
+  const [orders, products, inbox] = await Promise.all([getAdminOrders(), getAdminProducts(), getAdminInbox()]);
 
   const notifications: AdminNotification[] = orders.slice(0, 4).map((o) => {
     const delivered = o.order_status === "delivered";
@@ -57,15 +57,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     });
   }
 
-  // Commandes en attente de traitement (badge du menu)
-  const pendingOrders = orders.filter((o) => o.order_status === "pending").length;
+  // Ce qui attend une réponse : les pastilles du menu.
+  const badges = { "/admin/commandes": orders.filter((o) => o.order_status === "pending").length, "/admin/messages": inbox.messages, "/admin/avis": inbox.reviews };
 
   return (
     <AdminLayoutClient
       adminName={adminName}
       adminRole={adminRole}
       notifications={notifications}
-      pendingOrders={pendingOrders}
+      badges={badges}
     >
       {children}
     </AdminLayoutClient>

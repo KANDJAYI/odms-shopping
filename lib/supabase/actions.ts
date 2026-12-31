@@ -775,20 +775,20 @@ export async function adminSetDailyGoal(amount: number): Promise<{ error?: strin
 
 // ─── ADMIN — REVIEWS ──────────────────────────────────────────────────────────
 
-export async function adminUpdateReviewApproval(id: string, is_approved: boolean) {
+export async function adminUpdateReviewApproval(id: string, is_approved: boolean): Promise<Outcome> {
   const supabase = await adminClient();
   const { error } = await supabase.from("reviews").update({ is_approved }).eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/admin/avis");
-  return { success: true };
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
-export async function adminDeleteReview(id: string) {
+export async function adminDeleteReview(id: string): Promise<Outcome> {
   const supabase = await adminClient();
   const { error } = await supabase.from("reviews").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/admin/avis");
-  return { success: true };
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
 // ─── ADMIN — PAYMENTS (table) ─────────────────────────────────────────────────
@@ -875,20 +875,20 @@ export async function adminToggleUserActive(id: string, is_active: boolean) {
 
 // ─── ADMIN — MESSAGES ─────────────────────────────────────────────────────────
 
-export async function adminMarkMessageRead(id: string, is_read: boolean) {
+export async function adminMarkMessageRead(id: string, is_read: boolean): Promise<Outcome> {
   const supabase = await adminClient();
   const { error } = await supabase.from("contact_messages").update({ is_read }).eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/admin/messages");
-  return { success: true };
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
-export async function adminDeleteMessage(id: string) {
+export async function adminDeleteMessage(id: string): Promise<Outcome> {
   const supabase = await adminClient();
   const { error } = await supabase.from("contact_messages").delete().eq("id", id);
   if (error) return { error: error.message };
-  revalidatePath("/admin/messages");
-  return { success: true };
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
 // ─── ADMIN — IA (génération fiche produit via OpenAI) ─────────────────────────

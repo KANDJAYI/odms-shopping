@@ -37,7 +37,7 @@ type NavGroup = { label: string; icon: NavIcon; children: { href: string; label:
 type NavItem = NavLeaf | NavGroup;
 
 /** Pages au fond sombre. */
-const isDark = (path: string) => ["/admin/dashboard", "/admin/commandes", "/admin/produits", "/admin/stocks", "/admin/categories", "/admin/marques", "/admin/clients", "/admin/livraisons", "/admin/paiements", "/admin/statistiques"].some((root) => path.startsWith(root));
+const isDark = (path: string) => ["/admin/dashboard", "/admin/commandes", "/admin/produits", "/admin/stocks", "/admin/categories", "/admin/marques", "/admin/clients", "/admin/livraisons", "/admin/paiements", "/admin/statistiques", "/admin/messages", "/admin/avis"].some((root) => path.startsWith(root));
 
 const NAV: NavItem[] = [
   { href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
@@ -73,13 +73,13 @@ export interface AdminNotification {
 }
 
 export default function AdminLayoutClient({
-  children, adminName, adminRole, notifications, pendingOrders = 0,
+  children, adminName, adminRole, notifications, badges = {},
 }: {
   children: React.ReactNode;
   adminName: string;
   adminRole: string;
   notifications: AdminNotification[];
-  pendingOrders?: number;
+  badges?: Record<string, number>;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -202,7 +202,7 @@ export default function AdminLayoutClient({
 
           // Lien simple
           const isActive = isLinkActive(item.href);
-          const badge = item.href === "/admin/commandes" && pendingOrders > 0 ? pendingOrders : undefined;
+          const badge = badges[item.href] || undefined;
           return (
             <Link
               key={item.href}

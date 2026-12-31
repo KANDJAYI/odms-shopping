@@ -339,18 +339,19 @@ export async function isInWishlist(userId: string, productId: string): Promise<b
 
 // ─── REVIEWS (admin) ──────────────────────────────────────────────────────────
 
-export async function getAdminReviews(): Promise<Review[]> {
+/** null si la lecture échoue : une liste vide ferait croire qu'il n'y a rien. */
+export async function getAdminReviews(): Promise<Review[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("reviews")
     .select(`
       *,
       product:products(id, name, slug, main_image_url),
-      profile:profiles(first_name, last_name, email)
+      profile:profiles(first_name, last_name, email, phone)
     `)
     .order("created_at", { ascending: false });
 
-  if (error) { logError("getAdminReviews", error); return []; }
+  if (error) { logError("getAdminReviews", error); return null; }
   return (data ?? []) as Review[];
 }
 
@@ -371,15 +372,25 @@ export async function getAdminPayments(): Promise<Payment[] | null> {
 
 // ─── CONTACT MESSAGES (admin) ─────────────────────────────────────────────────
 
-export async function getAdminMessages(): Promise<ContactMessage[]> {
+export async function getAdminMessages(): Promise<ContactMessage[] | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("contact_messages")
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error) { logError("getAdminMessages", error); return []; }
+  if (error) { logError("getAdminMessages", error); return null; }
   return (data ?? []) as ContactMessage[];
+}
+
+/** Messages à lire et avis à valider, pour les pastilles du menu. */
+export async function getAdminInbox(): Promise<{ messages: number; reviews: number }> {
+  const supabase = await createClient();
+  const [messages, reviews] = await Promise.all([
+    supabase.from("contact_messages").select("id", { count: "exact", head: true }).eq("is_read", false),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_approved", false),
+  ]);
+  return { messages: messages.count ?? 0, reviews: reviews.count ?? 0 };
 }
 
 // ─── SETTINGS ────────────────────────────────────────────────────────────────
