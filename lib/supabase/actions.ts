@@ -430,9 +430,10 @@ export async function adminUpdateProduct(id: string, formData: FormData) {
 export async function adminDeleteProduct(id: string) {
   const supabase = await adminClient();
   const { error } = await supabase.from("products").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  if (error) return { error: error.message };
   revalidatePath("/admin/produits");
   refreshStore();
+  return { success: true };
 }
 
 export async function adminToggleProductStatus(id: string, status: string) {

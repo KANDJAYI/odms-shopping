@@ -1,163 +1,110 @@
 "use client";
 
-import { useState, useMemo, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { Boxes, Search, AlertTriangle, PackageX, Check, Minus, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Boxes, Check, CircleCheck, ImageOff, Loader2, Minus, PackageX, Plus, SlidersHorizontal, TriangleAlert, Wallet } from "lucide-react";
+import { missing, STATUS_LABELS, STATUS_TINT, stockOf, stockTone, isLow, variantName } from "@/app/admin/produits/shared";
+import { amount, BUTTON, Glow, GREEN, MUTED, QUIET, SearchBox, SURFACE, Tile } from "@/components/admin/dashboard/ui";
+import { normalize } from "@/lib/catalog/filter";
 import { adminUpdateStock } from "@/lib/supabase/actions";
-import { formatPrice } from "@/lib/utils";
+import { cn, formatPrice } from "@/lib/utils";
 import type { Product } from "@/types";
 
-const LOW_STOCK = 5;
+const VIEWS: Record<string, (p: Product) => boolean> = { all: () => true, low: isLow, out: (p) => stockOf(p) === 0 };
+
+function StockRow({ product }: { product: Product }) {
+  const router = useRouter();
+  const saved = stockOf(product);
+  const [value, setValue] = useState(String(saved));
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const [busy, startSaving] = useTransition();
+  const next = Math.max(0, Math.floor(Number(value) || 0)), dirty = next !== saved, tone = stockTone(next);
+  const change = (text: string) => { setValue(text); setDone(false); setError(""); };
+
+  const save = () => startSaving(async () => {
+    const result: { error?: string } = await adminUpdateStock(product.id, next).catch(() => ({ error: "connexion impossible" }));
+    if (result.error) return setError(`Non enregistré : ${result.error}`);
+    setDone(true);
+    router.refresh();
+  });
+
+  const step = "grid size-9 place-items-center text-[#dfe6f2] transition-colors hover:bg-white/10 disabled:opacity-35";
+  return (
+    <li className="grid items-center gap-x-4 gap-y-2.5 px-3.5 py-3 transition-colors hover:bg-white/[.03] @2xl:grid-cols-[minmax(0,1fr)_7rem_16.5rem]">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-[#eef1f6]">{product.main_image_url ? <Image src={product.main_image_url} alt="" fill sizes="48px" className="object-cover" /> : <span className="grid size-full place-items-center text-[#64748b]"><ImageOff size={16} aria-hidden /></span>}</span>
+        <div className="min-w-0">
+          <Link href={`/admin/produits/${product.id}/modifier`} className="block truncate text-[13px] font-semibold text-white hover:underline">{product.name}</Link>
+          <p className={cn("truncate text-[11px]", MUTED)}>{formatPrice(product.current_price)}, {product.category?.name ?? "sans catégorie"}</p>
+          {product.status !== "active" && !(product.status === "out_of_stock" && saved === 0) && <span className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold", STATUS_TINT[product.status])}>{STATUS_LABELS[product.status]}</span>}
+        </div>
+      </div>
+      <p className={cn("text-xs font-semibold", tone.text)}>{tone.label}</p>
+      {product.variants?.length ? (
+        <div className="flex items-center gap-2">
+          <ul className="flex min-w-0 flex-1 flex-wrap gap-1">
+            {product.variants.slice(0, 6).map((v) => <li key={v.id} className={cn("rounded-md bg-white/8 px-1.5 py-0.5 text-[11px]", v.stock_quantity === 0 ? "text-[#ff9d9d]" : "text-[#dfe6f2]")}>{variantName(v)} : <strong>{v.stock_quantity}</strong></li>)}
+            {product.variants.length > 6 && <li className={cn("px-1 py-0.5 text-[11px]", MUTED)}>et {product.variants.length - 6} autres</li>}
+          </ul>
+          <Link href={`/admin/produits/${product.id}/modifier`} aria-label={`Régler les variantes de ${product.name}`} className={cn(BUTTON, QUIET)}><SlidersHorizontal size={14} aria-hidden />Régler</Link>
+        </div>
+      ) : (
+        <div>
+          <form onSubmit={(e) => { e.preventDefault(); if (dirty) save(); }} className="flex items-center gap-2">
+            <div className="flex overflow-hidden rounded-lg border border-white/12 bg-[#0b1326] focus-within:ring-2 focus-within:ring-green-light">
+              <button type="button" disabled={busy || next === 0} onClick={() => change(String(next - 1))} aria-label={`Retirer 1 à ${product.name}`} className={step}><Minus size={14} aria-hidden /></button>
+              <input type="number" inputMode="numeric" min={0} value={value} disabled={busy} onChange={(e) => change(e.target.value)} aria-label={`Stock de ${product.name}`} className="h-9 w-14 border-x border-white/12 bg-transparent text-center text-sm font-bold tabular-nums text-white outline-none scheme-dark [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+              <button type="button" disabled={busy} onClick={() => change(String(next + 1))} aria-label={`Ajouter 1 à ${product.name}`} className={step}><Plus size={14} aria-hidden /></button>
+            </div>
+            {dirty ? <button type="submit" disabled={busy} className={cn(BUTTON, GREEN)}>{busy ? <Loader2 size={14} aria-hidden className="animate-spin" /> : <Check size={14} aria-hidden />}Enregistrer</button>
+              : done && <span role="status" className="flex items-center gap-1 text-xs font-semibold text-[#5ff0a0]"><CircleCheck size={14} aria-hidden />Enregistré</span>}
+          </form>
+          {error && <p role="alert" className="mt-1 text-[11px] text-[#ff9d9d]">{error}</p>}
+        </div>
+      )}
+    </li>
+  );
+}
 
 export default function StocksContent({ products }: { products: Product[] }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "low" | "out">("all");
+  const [view, setView] = useState("all");
+  // L'ordre est fixé à l'ouverture : une ligne ne bouge pas pendant qu'on la règle.
+  const [order] = useState(() => new Map([...products].sort((a, b) => stockOf(a) - stockOf(b)).map((p, i) => [p.id, i])));
 
-  const stats = useMemo(() => {
-    const out = products.filter((p) => p.stock_quantity === 0).length;
-    const low = products.filter((p) => p.stock_quantity > 0 && p.stock_quantity < LOW_STOCK).length;
-    const value = products.reduce((s, p) => s + p.current_price * p.stock_quantity, 0);
-    return { total: products.length, out, low, value };
-  }, [products]);
+  const shown = useMemo(() => {
+    const words = normalize(query).split(/\s+/).filter(Boolean);
+    return products.filter((p) => VIEWS[view](p) && words.every((w) => normalize(`${p.name} ${p.sku ?? ""} ${p.category?.name ?? ""}`).includes(w)))
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  }, [products, query, view, order]);
 
-  const filtered = useMemo(() => {
-    return products.filter((p) => {
-      const matchQuery = p.name.toLowerCase().includes(query.toLowerCase()) || (p.sku ?? "").toLowerCase().includes(query.toLowerCase());
-      const matchFilter =
-        filter === "all" ? true :
-        filter === "out" ? p.stock_quantity === 0 :
-        p.stock_quantity > 0 && p.stock_quantity < LOW_STOCK;
-      return matchQuery && matchFilter;
-    });
-  }, [products, query, filter]);
+  const low = products.filter(isLow).length, out = products.filter(VIEWS.out).length;
+  const units = products.reduce((t, p) => t + stockOf(p), 0), value = products.reduce((t, p) => t + stockOf(p) * p.current_price, 0);
+  const unpriced = products.filter((p) => missing(p).includes("prix")).length;
+  const tile = (key: string) => ({ active: view === key, onClick: () => { setView(key); setQuery(""); } });
 
   return (
-    <div>
-      <div className="mb-5">
-        <h1 className="text-xl font-bold text-[#0F172A]">Gestion des stocks</h1>
-        <p className="text-text-secondary text-sm mt-0.5">Suivez et ajustez les niveaux de stock en temps réel</p>
+    <div className="@container relative isolate text-[#dfe6f2]">
+      <Glow />
+      <header className="mb-3.5">
+        <h1 className="text-xl font-extrabold tracking-tight text-white">Stocks</h1>
+        <p className={cn("mt-0.5 text-xs", MUTED)}>{out + low ? `${out + low} produit${out + low > 1 ? "s" : ""} à réapprovisionner, affichés en premier.` : "Tous vos stocks sont bons."}</p>
+      </header>
+
+      <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-4 @6xl:gap-3.5">
+        <Tile label="Valeur du stock" value={amount(value)} unit="FCFA" icon={Wallet} tint="bg-white/18 text-white" className="border-white/12 bg-linear-to-br from-[#157a3c] via-[#0f5a38] to-[#0b3340]" note={unpriced ? `${unpriced} sans prix` : "Au prix de vente"} active={false} onClick={tile("all").onClick} />
+        <Tile label="Articles en stock" value={units.toLocaleString("fr-FR")} icon={Boxes} tint="bg-[#3987e5]/22 text-[#9cc6fb]" note={`${products.length} produit${products.length > 1 ? "s" : ""}`} {...tile("all")} />
+        <Tile label="Stock faible" value={String(low)} icon={low ? TriangleAlert : CircleCheck} tint={low ? STATUS_TINT.hidden : STATUS_TINT.active} note={low ? "Moins de 5 en stock" : "Rien à commander"} className={low ? "border-[#ffb35c]/45 from-[#3d2c1c] to-[#221a17]" : undefined} {...tile("low")} />
+        <Tile label="Épuisés" value={String(out)} icon={out ? PackageX : CircleCheck} tint={out ? "bg-[#ff6b6b] text-[#2a0f15]" : STATUS_TINT.active} note={out ? "Vos clients ne peuvent plus les acheter" : "Aucune rupture"} className={out ? "border-[#ff6b6b]/70 from-[#4a1f2a] to-[#2a141d]" : undefined} {...tile("out")} />
       </div>
 
-      {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        <Kpi icon={Boxes} label="Produits" value={String(stats.total)} color="text-blue-600 bg-blue-50" />
-        <Kpi icon={AlertTriangle} label="Stock faible" value={String(stats.low)} color="text-orange-600 bg-orange-50" />
-        <Kpi icon={PackageX} label="En rupture" value={String(stats.out)} color="text-red-600 bg-red-50" />
-        <Kpi icon={Boxes} label="Valeur du stock" value={formatPrice(stats.value)} color="text-green bg-green-50" />
-      </div>
-
-      {/* Barre filtres */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4">
-        <div className="flex gap-1.5">
-          {([["all", "Tous"], ["low", "Stock faible"], ["out", "Rupture"]] as const).map(([k, label]) => (
-            <button
-              key={k}
-              onClick={() => setFilter(k)}
-              className={`text-xs font-medium px-3 py-1.5 rounded-lg transition-colors ${filter === k ? "bg-night text-white" : "bg-white border border-gray-200 text-text-secondary hover:bg-gray-50"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 w-full sm:w-64">
-          <Search size={15} className="text-gray-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher un produit / SKU..."
-            className="bg-transparent text-sm outline-none flex-1 text-[#0F172A]"
-          />
-        </div>
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="bg-white rounded-lg border border-gray-100 p-16 text-center">
-          <Boxes size={48} className="mx-auto text-gray-200 mb-4" />
-          <p className="font-semibold text-[#0F172A]">Aucun produit</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-lg border border-gray-100 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  {["Produit", "SKU", "Prix", "Stock", "Ajuster", "Statut"].map((h) => (
-                    <th key={h} className="text-left text-xs text-text-secondary font-medium py-3 px-4">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filtered.map((p) => <StockRow key={p.id} product={p} />)}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StockRow({ product }: { product: Product }) {
-  const [stock, setStock] = useState(product.stock_quantity);
-  const [pending, startTransition] = useTransition();
-  const [saved, setSaved] = useState(false);
-  const dirty = stock !== product.stock_quantity;
-
-  const save = () => {
-    startTransition(async () => {
-      await adminUpdateStock(product.id, stock);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    });
-  };
-
-  const badge =
-    stock === 0 ? { label: "Rupture", cls: "bg-red-50 text-red-600" } :
-    stock < LOW_STOCK ? { label: "Faible", cls: "bg-orange-50 text-orange-600" } :
-    { label: "En stock", cls: "bg-green-50 text-green" };
-
-  return (
-    <tr className="hover:bg-gray-50 transition-colors">
-      <td className="py-3 px-4">
-        <Link href={`/admin/produits/${product.id}/modifier`} className="text-sm font-medium text-[#0F172A] hover:text-green transition-colors line-clamp-1">{product.name}</Link>
-        <p className="text-xs text-text-secondary">{product.category?.name ?? "—"}</p>
-      </td>
-      <td className="py-3 px-4"><span className="text-xs text-text-secondary">{product.sku ?? "—"}</span></td>
-      <td className="py-3 px-4"><span className="text-sm font-semibold text-[#0F172A]">{formatPrice(product.current_price)}</span></td>
-      <td className="py-3 px-4"><span className="text-sm font-bold text-[#0F172A]">{stock}</span></td>
-      <td className="py-3 px-4">
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden">
-            <button onClick={() => setStock((s) => Math.max(0, s - 1))} className="w-7 h-7 flex items-center justify-center hover:bg-gray-50" aria-label="Diminuer"><Minus size={12} /></button>
-            <input
-              type="number"
-              value={stock}
-              onChange={(e) => setStock(Math.max(0, Number(e.target.value)))}
-              className="w-12 text-center text-sm outline-none border-x border-gray-200 py-1"
-            />
-            <button onClick={() => setStock((s) => s + 1)} className="w-7 h-7 flex items-center justify-center hover:bg-gray-50" aria-label="Augmenter"><Plus size={12} /></button>
-          </div>
-          {dirty && (
-            <button onClick={save} disabled={pending} className="text-xs font-semibold bg-green text-white px-2.5 py-1.5 rounded-lg hover:bg-[#15803d] disabled:opacity-60 transition-colors">
-              {pending ? "…" : "OK"}
-            </button>
-          )}
-          {saved && <Check size={15} className="text-green" />}
-        </div>
-      </td>
-      <td className="py-3 px-4"><span className={`text-xs font-medium px-2 py-0.5 rounded-full ${badge.cls}`}>{badge.label}</span></td>
-    </tr>
-  );
-}
-
-function Kpi({ icon: Icon, label, value, color }: { icon: typeof Boxes; label: string; value: string; color: string }) {
-  return (
-    <div className="bg-white rounded-lg border border-gray-100 shadow-sm p-4 flex items-center gap-3">
-      <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${color}`}><Icon size={18} /></div>
-      <div className="min-w-0">
-        <p className="text-lg font-extrabold text-[#0F172A] leading-none truncate">{value}</p>
-        <p className="text-xs text-text-secondary mt-1">{label}</p>
-      </div>
+      <section aria-label="Liste des stocks" className={cn("mt-2.5 overflow-hidden @6xl:mt-3.5", SURFACE)}>
+        <div className="border-b border-white/[.07] p-3.5"><SearchBox label="Rechercher un produit" placeholder="Nom, référence ou catégorie" value={query} onChange={setQuery} /></div>
+        {shown.length === 0 ? <p className={cn("px-4 py-14 text-center text-xs", MUTED)}>Aucun produit ici.</p> : <ul className="divide-y divide-white/[.06]">{shown.map((p) => <StockRow key={p.id} product={p} />)}</ul>}
+      </section>
     </div>
   );
 }

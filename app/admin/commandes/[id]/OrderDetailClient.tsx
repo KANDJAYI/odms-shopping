@@ -1,41 +1,26 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, ArrowRight, Check, CircleAlert, CircleCheck, Copy, CreditCard, History, Loader2, Mail, MapPin, MessageCircle, MessageSquareText, Navigation, NotebookPen, Package, Phone, Printer, ShoppingBag, User, X,
 } from "lucide-react";
-import { Glow, MUTED, SURFACE } from "@/components/admin/dashboard/ui";
+import { BUTTON, Glow, GREEN, MUTED, Panel, PillSelect, QUIET, SURFACE } from "@/components/admin/dashboard/ui";
 import { clock, duration, LATE_AFTER_MINUTES, shortDate } from "@/lib/admin/dashboard";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import { adminUpdateOrderNote, adminUpdateOrderStatus, adminUpdatePaymentStatus } from "@/lib/supabase/actions";
 import { cn, formatPrice } from "@/lib/utils";
 import type { Order, OrderStatus, PaymentStatus } from "@/types";
-import { confirmStatus, NEXT, PAYMENTS, PillSelect, STEPS, TINT, when, whatsApp } from "../shared";
+import { confirmStatus, NEXT, PAYMENTS, STEPS, TINT, when, whatsApp } from "../shared";
 import Receipt from "./Receipt";
 
 const PAYMENT_STATUS: Record<PaymentStatus, string> = { pending: "En attente", paid: "Payé", failed: "Échoué", refunded: "Remboursé", cash_on_delivery: "À la livraison" };
 const PAYMENT_TINT: Record<PaymentStatus, string> = { pending: TINT.pending, paid: TINT.delivered, failed: TINT.cancelled, refunded: TINT.returned, cash_on_delivery: TINT.confirmed };
-const BUTTON = "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-60";
-const QUIET = "border border-white/12 bg-white/6 text-white hover:bg-white/14";
-const GREEN = "bg-green-deep text-white hover:bg-green";
 
 type Result = { error?: string };
 const offline = (): Result => ({ error: "connexion impossible, réessayez." });
-
-function Panel({ title, icon: Icon, action, className, children }: { title: string; icon: typeof User; action?: ReactNode; className?: string; children: ReactNode }) {
-  return (
-    <section className={cn("min-w-0 p-3.5", SURFACE, className)}>
-      <div className="mb-3 flex min-h-7 items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[13px] font-semibold text-white"><Icon size={15} aria-hidden className="text-[#5ff0a0]" />{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function Money({ label, value }: { label: string; value: string }) {
   return <div className="flex justify-between gap-3 text-xs"><dt className={MUTED}>{label}</dt><dd className="font-semibold tabular-nums text-white">{value}</dd></div>;

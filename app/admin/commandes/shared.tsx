@@ -1,7 +1,6 @@
-import { ChevronDown } from "lucide-react";
 import { clock, shortDate, startOfDay } from "@/lib/admin/dashboard";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
-import { cn, getClientWhatsAppUrl } from "@/lib/utils";
+import { getClientWhatsAppUrl } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/types";
 
 export const DAY = 86_400_000;
@@ -49,16 +48,3 @@ export function when(at: number, now: number) {
 /** Annuler ou retourner remet les articles en stock : on demande d'abord. */
 export const confirmStatus = (order: Order, next: OrderStatus) =>
   (next !== "cancelled" && next !== "returned") || window.confirm(`Passer la commande ${order.order_number} à « ${ORDER_STATUS_LABELS[next]} » ? Ses articles seront remis en stock.`);
-
-/** Liste déroulante en forme de pastille de couleur. */
-export function PillSelect({ label, value, options, tint, disabled, onChange }: { label: string; value: string; options: Record<string, string>; tint: string; disabled: boolean; onChange: (value: string) => void }) {
-  return (
-    <span className={cn("relative z-10 inline-flex max-w-full items-center rounded-full", tint)}>
-      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}
-        className="h-7 max-w-full cursor-pointer appearance-none truncate rounded-full bg-transparent pl-2.5 pr-7 text-[11px] font-semibold scheme-dark outline-none focus-visible:ring-2 focus-visible:ring-green-light disabled:cursor-wait [&>option]:bg-[#141f38] [&>option]:text-white">
-        {Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select>
-      <ChevronDown size={13} aria-hidden className="pointer-events-none absolute right-2" />
-    </span>
-  );
-}

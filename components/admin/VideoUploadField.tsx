@@ -13,11 +13,13 @@ export default function VideoUploadField({
   bucket,
   label,
   defaultValue,
+  onBusy,
 }: {
   name: string;
   bucket: MediaBucket;
   label: string;
   defaultValue?: string;
+  onBusy?: (busy: boolean) => void;
 }) {
   const [url, setUrl] = useState(defaultValue ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -32,25 +34,28 @@ export default function VideoUploadField({
       setError(`Vidéo trop lourde (${(file.size / 1024 / 1024).toFixed(0)} Mo). Maximum 50 Mo.`);
       return;
     }
+    onBusy?.(true);
     startTransition(async () => {
       const res = await uploadMedia(bucket, file);
       if (res.error || !res.url) setError(res.error ?? "Échec de l'upload");
       else setUrl(res.url);
+      onBusy?.(false);
     });
   };
 
   return (
     <div>
-      <label className="block text-sm font-medium text-[#0F172A] mb-1.5">{label}</label>
+      <p className="mb-1.5 text-xs font-semibold text-[#dfe6f2]">{label}</p>
       <input type="hidden" name={name} value={url} />
 
       {url ? (
-        <div className="relative rounded-lg border border-gray-200 overflow-hidden">
+        <div className="relative rounded-lg border border-white/10 overflow-hidden">
           <video src={url} controls className="w-full max-h-48 bg-black" />
           <button
             type="button"
             onClick={() => setUrl("")}
-            className="absolute top-1 right-1 bg-black/60 hover:bg-red-500 text-white rounded-full p-1 transition-colors"
+            className="absolute right-1 top-1 grid size-7 place-items-center rounded-md bg-black/65 text-white transition-colors hover:bg-red"
+            aria-label="Retirer la vidéo"
             title="Retirer la vidéo"
           >
             <X size={14} />
@@ -61,7 +66,7 @@ export default function VideoUploadField({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={pending}
-          className="w-full h-24 rounded-lg border-2 border-dashed border-gray-200 hover:border-green flex flex-col items-center justify-center gap-1 text-gray-400 hover:text-green transition-colors disabled:opacity-60"
+          className="flex h-20 w-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-white/20 bg-white/[.03] text-[#a9b6cc] transition-colors hover:border-[#3ddc84] hover:text-[#5ff0a0] disabled:opacity-60"
         >
           {pending ? <Loader2 size={20} className="animate-spin" /> : <Film size={20} />}
           <span className="text-[11px] font-medium">{pending ? "Envoi…" : "Choisir une vidéo"}</span>
@@ -79,7 +84,7 @@ export default function VideoUploadField({
           e.target.value = "";
         }}
       />
-      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {error && <p className="mt-1.5 text-xs text-[#ff9d9d]" role="alert">{error}</p>}
     </div>
   );
 }

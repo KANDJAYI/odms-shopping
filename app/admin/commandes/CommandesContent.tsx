@@ -1,18 +1,18 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Loader2, MessageCircle, Package, PackageCheck, Search, ShoppingBag, Truck, X,
+  ArrowRight, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Loader2, MessageCircle, Package, PackageCheck, ShoppingBag, Truck, X,
 } from "lucide-react";
-import { amount, CLICKABLE, Figure, Glow, MUTED, SURFACE } from "@/components/admin/dashboard/ui";
+import { amount, Glow, MUTED, Picker, PillSelect, SearchBox, SURFACE, Tile } from "@/components/admin/dashboard/ui";
 import { duration, LATE_AFTER_MINUTES, startOfDay } from "@/lib/admin/dashboard";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import { adminUpdateOrderStatus } from "@/lib/supabase/actions";
 import { cn, formatPrice } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/types";
-import { confirmStatus, DAY, NEXT, PAYMENTS, PillSelect, STEPS, TINT, when, whatsApp } from "./shared";
+import { confirmStatus, DAY, NEXT, PAYMENTS, STEPS, TINT, when, whatsApp } from "./shared";
 
 const PAGE_SIZE = 15;
 const PERIODS: Record<string, string> = { all: "Toutes les dates", today: "Aujourd'hui", week: "7 derniers jours", month: "30 derniers jours" };
@@ -28,32 +28,6 @@ const matches = (filter: string, status: OrderStatus) => !filter || (GROUPS[filt
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 const revenue = (orders: Order[]) => orders.reduce((total, o) => total + (o.total_amount ?? 0), 0);
-
-function Tile({ label, value, unit, note, icon: Icon, tint, active, onClick, className }: {
-  label: string; value: string; unit?: string; note: ReactNode; icon: typeof Clock3; tint: string; active: boolean; onClick: () => void; className?: string;
-}) {
-  return (
-    <button type="button" onClick={onClick} aria-pressed={active} className={cn("flex min-h-28 min-w-0 flex-col gap-1.5 p-3.5 text-left", SURFACE, CLICKABLE, className, active && "ring-2 ring-white/45")}>
-      <span className="flex w-full items-center justify-between gap-2">
-        <span className="text-xs font-medium text-[#dfe6f2]">{label}</span>
-        <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", tint)}><Icon size={15} aria-hidden /></span>
-      </span>
-      <Figure value={value} unit={unit} />
-      <span className="mt-auto block text-[11px] leading-snug text-[#c3cee0]">{note}</span>
-    </button>
-  );
-}
-
-function Picker({ label, value, onChange, options, className }: { label: string; value: string; onChange: (value: string) => void; options: [string, string][]; className?: string }) {
-  return (
-    <span className={cn("relative", className)}>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full cursor-pointer appearance-none rounded-lg border border-white/10 bg-[#0b1326] pl-3 pr-8 text-xs font-medium text-[#dfe6f2] scheme-dark outline-none hover:border-white/25 focus-visible:ring-2 focus-visible:ring-green-light">
-        {options.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-      </select>
-      <ChevronDown size={14} aria-hidden className={cn("pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2", MUTED)} />
-    </span>
-  );
-}
 
 function OrderRow({ order, now, busy, locked, onStatus }: { order: Order; now: number; busy: boolean; locked: boolean; onStatus: (order: Order, status: OrderStatus) => void }) {
   const at = Date.parse(order.created_at), minutes = Math.max(0, (now - at) / 60_000);
@@ -177,11 +151,7 @@ export default function CommandesContent({ initialOrders, now, initialStatus = "
       <section aria-label="Liste des commandes" className={cn("mt-2.5 overflow-hidden @6xl:mt-3.5", SURFACE)}>
         <div className="space-y-3 border-b border-white/[.07] p-3.5">
           <div className="grid grid-cols-2 gap-2 @2xl:flex">
-            <label className="relative col-span-2 @2xl:flex-1">
-              <span className="sr-only">Rechercher une commande</span>
-              <Search size={15} aria-hidden className={cn("absolute left-3 top-1/2 -translate-y-1/2", MUTED)} />
-              <input type="search" value={search} onChange={(e) => apply(setSearch)(e.target.value)} placeholder="N° de commande, client ou téléphone" className="h-9 w-full rounded-lg border border-white/10 bg-[#0b1326] pl-9 pr-3 text-xs text-white outline-none scheme-dark placeholder:text-[#8d9bb3] hover:border-white/25 focus-visible:ring-2 focus-visible:ring-green-light" />
-            </label>
+            <SearchBox label="Rechercher une commande" placeholder="N° de commande, client ou téléphone" value={search} onChange={apply(setSearch)} className="col-span-2 @2xl:flex-1" />
             <Picker label="Paiement" value={payment} onChange={apply(setPayment)} options={[["", "Tous les paiements"], ...Object.entries(PAYMENTS)]} className="@2xl:w-42" />
             <Picker label="Date" value={period} onChange={apply(setPeriod)} options={Object.entries(PERIODS)} className="@2xl:w-38" />
           </div>

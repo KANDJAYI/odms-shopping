@@ -45,9 +45,12 @@ function toRow(v: ProductVariant): VariantRow {
 export default function VariantsField({
   name,
   defaultValue,
+  onTotal,
 }: {
   name: string;
   defaultValue?: ProductVariant[];
+  /** Stock total des variantes, ou null s'il n'y en a pas. */
+  onTotal?: (total: number | null) => void;
 }) {
   const initial = (defaultValue ?? []).map(toRow);
   const [rows, setRows] = useState<VariantRow[]>(initial);
@@ -131,7 +134,10 @@ export default function VariantsField({
     setRows((prev) => [...prev, { key: newKey(), color: "", size: "", stock_quantity: "0", price_adjustment: "0" }]);
   const clearAll = () => setRows([]);
 
-  const totalStock = rows.reduce((s, r) => s + (Number(r.stock_quantity) || 0), 0);
+  const named = rows.filter((r) => r.color.trim() || r.size.trim());
+  const totalStock = named.reduce((s, r) => s + Math.max(0, Math.floor(Number(r.stock_quantity) || 0)), 0);
+  const total = named.length ? totalStock : null;
+  useEffect(() => { onTotal?.(total); }, [total, onTotal]);
 
   // Options du menu couleur des lignes = couleurs sélectionnées + éventuelles couleurs héritées.
   const colorOptions = useMemo(
@@ -157,7 +163,7 @@ export default function VariantsField({
 
       {/* Couleurs — palette */}
       <div>
-        <label className="block text-xs font-semibold text-text-secondary mb-2">Couleurs (cliquez pour sélectionner)</label>
+        <label className="block text-xs font-semibold text-[#a9b6cc] mb-2">Couleurs (cliquez pour sélectionner)</label>
         <div className="flex flex-wrap gap-2">
           {COLOR_PALETTE.map((c) => {
             const selected = colors.some((x) => normalizeColor(x) === normalizeColor(c.name));
@@ -167,10 +173,11 @@ export default function VariantsField({
                 type="button"
                 onClick={() => toggleColor(c.name)}
                 title={c.name}
+                aria-label={c.name}
                 aria-pressed={selected}
                 className={cn(
-                  "relative w-8 h-8 rounded-full transition-transform hover:scale-110",
-                  selected ? "ring-2 ring-offset-2 ring-green" : "ring-1 ring-gray-300"
+                  "relative size-7 rounded-full transition-transform hover:scale-110",
+                  selected ? "ring-2 ring-[#3ddc84] ring-offset-2 ring-offset-[#111b31]" : "ring-1 ring-white/25"
                 )}
                 style={{ background: c.hex }}
               >
@@ -184,22 +191,22 @@ export default function VariantsField({
           })}
         </div>
         {colors.length > 0 && (
-          <p className="mt-2 text-[11px] text-text-secondary">
-            Sélectionnées : <b className="text-[#0F172A]">{colors.join(", ")}</b>
+          <p className="mt-2 text-[11px] text-[#a9b6cc]">
+            Sélectionnées : <b className="text-white">{colors.join(", ")}</b>
           </p>
         )}
       </div>
 
       {/* Tailles */}
       <div>
-        <label className="block text-xs font-semibold text-text-secondary mb-1.5">Tailles</label>
+        <label className="block text-xs font-semibold text-[#a9b6cc] mb-1.5">Tailles</label>
         <div className="flex flex-wrap gap-1.5 mb-2">
           {SIZE_PRESETS.map((p) => (
             <button
               key={p.label}
               type="button"
               onClick={() => addSizes(p.sizes.join(","))}
-              className="rounded-full bg-[#F8FAFC] border border-gray-200 px-2.5 py-1 text-[11px] font-medium text-[#0F172A] hover:border-green hover:text-green transition-colors"
+              className="rounded-full border border-white/12 bg-white/6 px-2.5 py-1 text-[11px] font-medium text-[#dfe6f2] hover:border-[#3ddc84] hover:text-[#5ff0a0] transition-colors"
             >
               + {p.label}
             </button>
@@ -207,9 +214,9 @@ export default function VariantsField({
         </div>
         <div className="flex flex-wrap gap-1.5 mb-2">
           {sizes.map((s) => (
-            <span key={s} className="inline-flex items-center gap-1.5 rounded-md border border-gray-200 px-2 py-1 text-xs font-medium">
+            <span key={s} className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2 py-1 text-xs font-medium text-white">
               {s}
-              <button type="button" onClick={() => removeSize(s)} className="text-gray-400 hover:text-red-500">
+              <button type="button" onClick={() => removeSize(s)} aria-label={`Retirer la taille ${s}`} className="text-[#a9b6cc] hover:text-[#ff9d9d]">
                 <X size={12} />
               </button>
             </span>
@@ -221,7 +228,8 @@ export default function VariantsField({
           onKeyDown={sizeKeyDown}
           onBlur={() => { if (sizeInput.trim()) { addSizes(sizeInput); setSizeInput(""); } }}
           placeholder="42, 43, M, L…  (Entrée pour ajouter)"
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-green transition-colors"
+          aria-label="Ajouter des tailles"
+          className="h-9 w-full rounded-lg border border-white/10 bg-[#0b1326] px-2.5 text-[13px] text-white outline-none scheme-dark focus-visible:ring-2 focus-visible:ring-green-light"
         />
       </div>
 
@@ -231,12 +239,12 @@ export default function VariantsField({
           type="button"
           onClick={generate}
           disabled={!combos.length}
-          className="inline-flex items-center gap-1.5 bg-[#020617] text-white text-xs font-semibold px-3 py-2 rounded-lg hover:bg-green disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/6 px-3 py-2 text-xs font-semibold text-white hover:bg-white/14 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <Wand2 size={14} /> Générer les variantes{combos.length ? ` (${combos.length})` : ""}
         </button>
         {rows.length > 0 && (
-          <button type="button" onClick={clearAll} className="text-xs font-medium text-gray-400 hover:text-red-500 transition-colors">
+          <button type="button" onClick={clearAll} className="text-xs font-medium text-[#a9b6cc] hover:text-[#ff9d9d] transition-colors">
             Tout effacer
           </button>
         )}
@@ -244,31 +252,32 @@ export default function VariantsField({
 
       {/* Tableau des variantes */}
       {rows.length === 0 ? (
-        <p className="text-xs text-text-secondary">
+        <p className="text-xs text-[#a9b6cc]">
           Aucune variante. Choisissez couleurs/tailles ci-dessus puis « Générer », ou ajoutez une ligne manuellement.
         </p>
       ) : (
         <div className="space-y-2">
           <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-medium text-text-secondary">{rows.length} variante{rows.length > 1 ? "s" : ""}</span>
-            <span className="text-[11px] text-text-secondary">Stock total : <b className="text-[#0F172A]">{totalStock}</b></span>
+            <span className="text-[11px] font-medium text-[#a9b6cc]">{rows.length} variante{rows.length > 1 ? "s" : ""}</span>
+            <span className="text-[11px] text-[#a9b6cc]">Stock total : <b className="text-white">{totalStock}</b></span>
           </div>
-          <div className="hidden sm:grid grid-cols-[1fr_1fr_72px_92px_32px] gap-2 px-1 text-[11px] font-medium text-text-secondary">
+          <div className="hidden sm:grid grid-cols-[1fr_1fr_72px_92px_32px] gap-2 px-1 text-[11px] font-medium text-[#a9b6cc]">
             <span>Couleur</span><span>Taille</span><span>Stock</span><span>Prix +/−</span><span />
           </div>
           {rows.map((row) => {
             const hex = colorToHex(row.color);
             return (
-              <div key={row.key} className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_72px_92px_32px] gap-2 items-center">
-                <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-2 py-1.5 focus-within:border-green transition-colors">
+              <div key={row.key} className="grid grid-cols-2 items-end gap-2 rounded-lg bg-white/[.04] p-2 sm:grid-cols-[1fr_1fr_72px_92px_32px] sm:items-center sm:bg-transparent sm:p-0">
+                <div className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-[#0b1326] px-2 focus-within:ring-2 focus-within:ring-green-light">
                   <span
-                    className="w-4 h-4 rounded-full shrink-0 ring-1 ring-gray-300"
+                    className="w-4 h-4 rounded-full shrink-0 ring-1 ring-white/25"
                     style={{ background: hex ?? "conic-gradient(#f87171,#facc15,#4ade80,#60a5fa,#c084fc,#f87171)" }}
                   />
                   <select
                     value={row.color}
                     onChange={(e) => update(row.key, "color", e.target.value)}
-                    className="flex-1 bg-transparent text-sm outline-none"
+                    aria-label="Couleur"
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-white outline-none scheme-dark [&>option]:bg-[#141f38]"
                   >
                     <option value="">—</option>
                     {colorOptions.map((c) => (
@@ -276,10 +285,10 @@ export default function VariantsField({
                     ))}
                   </select>
                 </div>
-                <input value={row.size} onChange={(e) => update(row.key, "size", e.target.value)} placeholder="42" className="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-green transition-colors" />
-                <input type="number" min={0} value={row.stock_quantity} onChange={(e) => update(row.key, "stock_quantity", e.target.value)} placeholder="0" className="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-green transition-colors" />
-                <input type="number" value={row.price_adjustment} onChange={(e) => update(row.key, "price_adjustment", e.target.value)} placeholder="0" className="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-green transition-colors" />
-                <button type="button" onClick={() => remove(row.key)} className="p-2 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors justify-self-center" title="Supprimer la variante">
+                <label className="block"><span className="mb-1 block text-[10px] font-medium text-[#a9b6cc] sm:sr-only">Taille</span><input value={row.size} onChange={(e) => update(row.key, "size", e.target.value)} placeholder="42" className="h-9 w-full rounded-lg border border-white/10 bg-[#0b1326] px-2.5 text-[13px] text-white outline-none scheme-dark focus-visible:ring-2 focus-visible:ring-green-light" /></label>
+                <label className="block"><span className="mb-1 block text-[10px] font-medium text-[#a9b6cc] sm:sr-only">Stock</span><input type="number" min={0} value={row.stock_quantity} onChange={(e) => update(row.key, "stock_quantity", e.target.value)} placeholder="0" className="h-9 w-full rounded-lg border border-white/10 bg-[#0b1326] px-2.5 text-[13px] text-white outline-none scheme-dark focus-visible:ring-2 focus-visible:ring-green-light" /></label>
+                <label className="block"><span className="mb-1 block text-[10px] font-medium text-[#a9b6cc] sm:sr-only">Prix en plus ou en moins</span><input type="number" value={row.price_adjustment} onChange={(e) => update(row.key, "price_adjustment", e.target.value)} placeholder="0" className="h-9 w-full rounded-lg border border-white/10 bg-[#0b1326] px-2.5 text-[13px] text-white outline-none scheme-dark focus-visible:ring-2 focus-visible:ring-green-light" /></label>
+                <button type="button" onClick={() => remove(row.key)} className="col-span-2 grid h-8 place-items-center justify-self-stretch rounded-lg text-[#a9b6cc] transition-colors hover:bg-[#ff6b6b]/18 hover:text-[#ff9d9d] sm:col-span-1" aria-label={`Supprimer la variante ${row.color} ${row.size}`} title="Supprimer la variante">
                   <Trash2 size={15} />
                 </button>
               </div>
@@ -288,7 +297,7 @@ export default function VariantsField({
         </div>
       )}
 
-      <button type="button" onClick={addManual} className="flex items-center gap-1.5 text-sm font-medium text-green hover:text-[#15803d] transition-colors">
+      <button type="button" onClick={addManual} className="flex items-center gap-1.5 text-xs font-semibold text-[#5ff0a0] hover:underline transition-colors">
         <Plus size={15} /> Ajouter une variante manuellement
       </button>
     </div>
