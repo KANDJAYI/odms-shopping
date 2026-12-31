@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, Package, Play, RotateCcw, Share2, Truck } from "lucide-react";
 import ProductPrice from "@/components/product/ProductPrice";
+import Stars, { showRating } from "@/components/product/Stars";
 import { usePurchase } from "@/components/product/usePurchase";
 import WishlistButton from "@/components/product/WishlistButton";
 import PaymentLogos from "@/components/ui/PaymentLogos";
@@ -83,6 +84,7 @@ export default function ProductPageContent({ product, url }: { product: Product;
         <div className="lg:py-4">
           {product.brand && <p className="font-medium text-text-secondary">{product.brand.name}</p>}
           <h1 className="title mt-1">{product.name}</h1>
+          {!!product.review_count && !!product.rating && <a href="#avis" className="mt-3 inline-flex items-center gap-2 py-1 text-[15px] hover:text-green-deep"><Stars value={product.rating} size={18} light /><strong>{showRating(product.rating)}</strong><span className="text-text-secondary underline underline-offset-4">{product.review_count} avis</span></a>}
           <ProductPrice price={price} oldPrice={oldPrice} className="mt-4" />
           {product.short_description && <p className="mt-5 text-text-secondary leading-relaxed max-w-prose">{product.short_description}</p>}
 

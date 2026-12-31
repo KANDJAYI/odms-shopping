@@ -7,6 +7,7 @@ import { Loader2, Phone } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/brands";
 import LiveDelivery from "@/components/order/LiveDelivery";
 import OrderView from "@/components/order/OrderView";
+import ReviewOrder from "@/components/order/ReviewOrder";
 import Field from "@/components/ui/Field";
 import { recallContact, rememberOrder } from "@/lib/order-memory";
 import { trackOrder } from "@/lib/supabase/actions";
@@ -65,7 +66,7 @@ export default function SuiviContent() {
           <button disabled={loading} className="btn btn-primary">{loading ? <Loader2 size={18} className="animate-spin" aria-label="Recherche" /> : "Suivre"}</button>
           {message && <p role="alert" className="md:col-span-3 rounded-xl bg-red-50 text-red-800 px-4 py-3">{message}</p>}
         </form>
-        {order && <><h2 className="title pt-3">Commande {order.order_number}</h2><LiveDelivery order={order} contact={known} /><OrderView order={order} /></>}
+        {order && <><h2 className="title pt-3">Commande {order.order_number}</h2><LiveDelivery order={order} contact={known} />{order.order_status === "delivered" && <ReviewOrder key={order.order_number} number={order.order_number} contact={known} />}<OrderView order={order} /></>}
         <div className="flex flex-wrap items-center justify-between gap-5 pt-3">
           <p className="text-text-secondary">Vous avez un compte ? <Link href="/compte/commandes" prefetch={false} className="font-medium text-green-deep underline underline-offset-4">Voir toutes mes commandes</Link></p>
           <div className="flex gap-2.5">

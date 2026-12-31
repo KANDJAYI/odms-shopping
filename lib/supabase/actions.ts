@@ -3,7 +3,7 @@
 import { createClient } from "./server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import type { Order, PaymentStatus, Product } from "@/types";
+import type { Order, OrderReview, PaymentStatus, Product } from "@/types";
 import { getProducts } from "./queries";
 import { redirect } from "next/navigation";
 import { slugify } from "@/lib/utils";
@@ -198,6 +198,25 @@ export async function trackOrder(orderNumber: string, contact?: string): Promise
     return { order: null, error: true };
   }
   return { order: data as Order | null };
+}
+
+/** Articles à noter d'une commande livrée. Vide si elle ne l'est pas, ou si le contact ne correspond pas. */
+export async function getOrderReviews(orderNumber: string, contact: string): Promise<OrderReview[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("order_reviews", { p_number: orderNumber, p_contact: contact || null });
+  if (error) console.error("[Supabase] order_reviews", error.code, error.message);
+  return (data as OrderReview[] | null) ?? [];
+}
+
+/** La base vérifie la commande : seul son client peut noter, et l'avis attend toujours une validation. */
+export async function submitReview(orderNumber: string, contact: string, productId: string, rating: number, comment: string): Promise<{ error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_review", { p_number: orderNumber, p_contact: contact || null, p_product: productId, p_rating: rating, p_comment: comment });
+  if (!error) return {};
+  // P0001 = message écrit pour le client dans la fonction SQL.
+  if (error.code === "P0001") return { error: error.message };
+  console.error("[Supabase] submit_review", error.code, error.message);
+  return { error: "Votre avis n'a pas pu être envoyé. Réessayez." };
 }
 
 /** Coordonnées déjà connues d'un client connecté, pour préremplir la commande. */

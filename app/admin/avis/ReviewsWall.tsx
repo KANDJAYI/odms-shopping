@@ -2,50 +2,41 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Check, CircleAlert, EyeOff, Heart, Loader2, Mail, MessageCircle, Package, Quote, Star, ThumbsDown, Trash2, Trophy, X } from "lucide-react";
 import Notice, { type NoticeData } from "@/components/admin/Notice";
 import { BUTTON, Glow, GREEN, MUTED, Panel, QUIET, SearchBox, SURFACE } from "@/components/admin/dashboard/ui";
+import Stars, { GOLD, showRating as note } from "@/components/product/Stars";
 import { ago } from "@/lib/admin/customers";
 import { adminDeleteReview, adminUpdateReviewApproval } from "@/lib/supabase/actions";
 import { cn, getClientWhatsAppUrl } from "@/lib/utils";
 import type { Review } from "@/types";
 import { Avatar } from "../clients/parts";
 
-const GOLD = "#ffc94d", PAGE = 18;
+const PAGE = 18;
 type View = "pending" | "approved" | "all";
 const plural = (n: number, word: string) => `${n} ${word}`;
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const average = (list: Review[]) => (list.length ? list.reduce((t, r) => t + r.rating, 0) / list.length : 0);
-const note = (value: number) => value.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const author = (r: Review) => [r.profile?.first_name, r.profile?.last_name].filter(Boolean).join(" ") || "Client";
-
-/** Étoiles remplies au dixième près. */
-function Stars({ value, size }: { value: number; size: number }) {
-  const row = (filled: boolean) => [1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} aria-hidden fill={filled ? GOLD : "rgb(255 255 255 / .1)"} stroke={filled ? GOLD : "rgb(255 255 255 / .16)"} className="shrink-0" />);
-  return (
-    <span role="img" aria-label={`${value.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} sur 5`} className="relative inline-flex">
-      <span className="flex gap-0.5">{row(false)}</span>
-      <span className="absolute inset-y-0 left-0 flex gap-0.5 overflow-hidden" style={{ width: `${(value / 5) * 100}%` }}>{row(true)}</span>
-    </span>
-  );
-}
+const author = (r: Review) => [r.profile?.first_name, r.profile?.last_name].filter(Boolean).join(" ") || r.order?.customer_name || "Client";
+const phoneOf = (r: Review) => r.profile?.phone || r.order?.customer_phone;
 
 function ReviewCard({ review: r, now, busy, spinning, onApprove, onDelete }: { review: Review; now: number; busy: boolean; spinning: boolean; onApprove: (value: boolean) => void; onDelete: () => void }) {
-  const name = author(r), sad = r.rating <= 2, product = r.product?.name ?? "Article supprimé";
+  const name = author(r), sad = r.rating <= 2, product = r.product?.name ?? "Article supprimé", phone = phoneOf(r);
   const hello = sad ? `Bonjour ${name}, ici Odm's Shopping. Nous sommes désolés que « ${product} » ne vous ait pas plu. Que pouvons-nous faire pour vous ?` : `Bonjour ${name}, ici Odm's Shopping. Merci beaucoup pour votre avis sur « ${product} » !`;
   return (
     <li className={cn("relative mb-2.5 break-inside-avoid overflow-hidden p-4 @6xl:mb-3.5", SURFACE, !r.is_approved && (sad ? "border-[#ff6b6b]/45" : "border-[#ffc94d]/40"))}>
       <Quote size={84} aria-hidden fill="currentColor" className="absolute -right-3 -top-4 rotate-180 text-white/[.035]" />
       <div className="relative flex items-center justify-between gap-3"><Stars value={r.rating} size={17} /><span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", r.is_approved ? "bg-[#3ddc84]/16 text-[#6ff0a8]" : "bg-[#ffc94d]/18 text-[#ffdc85]")}>{r.is_approved ? "Validé" : "À valider"}</span></div>
       <p className={cn("relative mt-3 whitespace-pre-wrap wrap-anywhere leading-relaxed", r.comment ? "text-[15px] text-white" : cn("text-xs italic", MUTED))}>{r.comment || "Une note, sans commentaire."}</p>
-      <div className="relative mt-4 flex items-center gap-2.5"><Avatar customer={{ key: r.user_id ?? name, name, active: true }} className="size-9 text-xs" /><div className="min-w-0"><p className="truncate text-[13px] font-bold text-white">{name}</p><p className={cn("text-[11px]", MUTED)}>{ago(Date.parse(r.created_at), now)}{r.order_id && ", achat vérifié"}</p></div></div>
+      <div className="relative mt-4 flex items-center gap-2.5"><Avatar customer={{ key: r.user_id ?? name, name, active: true }} className="size-9 text-xs" /><div className="min-w-0"><p className="truncate text-[13px] font-bold text-white">{name}</p><p className={cn("text-[11px]", MUTED)}>{ago(Date.parse(r.created_at), now)}{r.order_id && <>, <Link href={`/admin/commandes/${r.order_id}`} className="text-[#8ab8f5] hover:underline">{r.order?.order_number ?? "sa commande"}</Link></>}</p></div></div>
       <div className="relative mt-3.5 flex items-center gap-2.5 rounded-xl bg-white/[.045] p-2">
         <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-white text-ink">{r.product?.main_image_url ? <Image src={r.product.main_image_url} alt="" width={40} height={40} className="size-full object-cover" /> : <Package size={16} aria-hidden />}</span>
         <p className="line-clamp-2 min-w-0 text-xs font-medium leading-snug text-[#dfe6f2]">{product}</p>
       </div>
       <div className="relative mt-3.5 flex items-center gap-1.5">
         <button type="button" disabled={busy} onClick={() => onApprove(!r.is_approved)} aria-label={`${r.is_approved ? "Retirer" : "Valider"} l'avis de ${name}`} className={cn(BUTTON, r.is_approved ? QUIET : GREEN, "flex-1")}>{spinning ? <Loader2 size={14} aria-hidden className="animate-spin" /> : r.is_approved ? <EyeOff size={14} aria-hidden /> : <Check size={14} aria-hidden />}{r.is_approved ? "Retirer" : "Valider"}</button>
-        {r.profile?.phone ? <a href={getClientWhatsAppUrl(r.profile.phone, hello)} target="_blank" rel="noopener noreferrer" aria-label={`Écrire à ${name} sur WhatsApp`} title="Écrire sur WhatsApp" className="grid size-9 place-items-center rounded-lg bg-[#25D366]/14 text-[#5ff0a0] transition-colors hover:bg-[#25D366]/28"><MessageCircle size={16} aria-hidden /></a>
+        {phone ? <a href={getClientWhatsAppUrl(phone, hello)} target="_blank" rel="noopener noreferrer" aria-label={`Écrire à ${name} sur WhatsApp`} title="Écrire sur WhatsApp" className="grid size-9 place-items-center rounded-lg bg-[#25D366]/14 text-[#5ff0a0] transition-colors hover:bg-[#25D366]/28"><MessageCircle size={16} aria-hidden /></a>
           : r.profile?.email && <a href={`mailto:${r.profile.email}?subject=${encodeURIComponent("Votre avis sur Odm's Shopping")}&body=${encodeURIComponent(hello)}`} aria-label={`Écrire à ${name} par email`} title="Écrire par email" className={cn(BUTTON, QUIET, "size-9 px-0")}><Mail size={15} aria-hidden /></a>}
         <button type="button" disabled={busy} onClick={onDelete} aria-label={`Supprimer l'avis de ${name}`} title="Supprimer" className={cn(BUTTON, QUIET, "size-9 px-0 text-[#ff9d9d]")}><Trash2 size={15} aria-hidden /></button>
       </div>
@@ -97,7 +88,7 @@ export default function ReviewsWall({ reviews, failed, now }: { reviews: Review[
           <span aria-hidden className="absolute left-1/2 top-0 -z-10 h-64 w-96 -translate-x-1/2 rounded-full bg-[#ffc94d]/18 blur-3xl" />
           <div aria-hidden className="mx-auto flex items-end justify-center gap-2">{[34, 46, 64, 46, 34].map((s, i) => <Star key={i} size={s} fill={GOLD} stroke={GOLD} className="drop-shadow-[0_0_18px_rgb(255_201_77/.45)]" />)}</div>
           <h2 className="mt-7 text-xl font-extrabold text-white">Vos premiers avis arriveront ici</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#c3cee0]">Le site ne propose pas encore aux clients de noter leurs achats. Dès que ce sera le cas, vous lirez et validerez leurs avis sur cette page.</p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#c3cee0]">Quand une commande est livrée, le client peut noter ses articles depuis la page Suivi ou son compte. Vous validez, puis l&apos;avis s&apos;affiche sur le site.</p>
         </section>
       ) : <>
         <div className="grid gap-2.5 @3xl:grid-cols-12 @6xl:gap-3.5">

@@ -3,7 +3,8 @@
 import { ViewTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Eye, Package, Plus, SlidersHorizontal } from "lucide-react";
+import { Eye, Package, Plus, SlidersHorizontal, Star } from "lucide-react";
+import { showRating } from "./Stars";
 import WishlistButton from "./WishlistButton";
 import { discountOf, inStock } from "@/lib/catalog/filter";
 import { addToast, openCartDrawer, openQuickView } from "@/lib/ui-actions";
@@ -71,6 +72,7 @@ export default function ProductCard({ product, shelf, eager, layout = "grid" }: 
           <Link href={href} className="after:absolute after:inset-0 after:rounded-2xl">{product.name}</Link>
         </h3>
         <p className="text-[13px] text-text-secondary mt-0.5 truncate">{product.brand?.name ?? product.category?.name}</p>
+        {!!product.review_count && !!product.rating && <p className="mt-1 flex items-center gap-1 text-[13px]"><Star size={14} aria-hidden fill="#F5A300" stroke="#F5A300" /><span className="sr-only">Note : </span><strong className="font-semibold tabular-nums">{showRating(product.rating)}</strong><span className="text-text-secondary">({product.review_count}<span className="sr-only"> avis</span>)</span></p>}
         {list && product.short_description && <p className="mt-2 max-w-xl text-text-secondary line-clamp-2 max-sm:hidden">{product.short_description}</p>}
         <div className="mt-2 flex items-end justify-between gap-2">
           <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">

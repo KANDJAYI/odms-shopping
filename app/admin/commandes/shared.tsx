@@ -1,5 +1,5 @@
 import { clock, shortDate, startOfDay } from "@/lib/admin/dashboard";
-import { ORDER_STATUS_LABELS } from "@/lib/constants";
+import { ORDER_STATUS_LABELS, SITE_URL } from "@/lib/constants";
 import { getClientWhatsAppUrl } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/types";
 
@@ -30,11 +30,11 @@ export const NEWS: Record<OrderStatus, string> = {
   preparing: "votre commande {n} est en cours de préparation.",
   shipped: "votre commande {n} est expédiée.",
   out_for_delivery: "votre commande {n} est en cours de livraison.",
-  delivered: "votre commande {n} est livrée. Merci pour votre confiance !",
+  delivered: `votre commande {n} est livrée. Merci pour votre confiance ! Donnez votre avis ici : ${SITE_URL}/suivi-commande?numero={n}#avis`,
   cancelled: "votre commande {n} est annulée. Écrivez-nous si vous avez une question.",
   returned: "nous avons bien enregistré le retour de votre commande {n}.",
 };
-export const whatsApp = (o: Order) => getClientWhatsAppUrl(o.customer_phone, `Bonjour ${o.customer_name}, ici Odm's Shopping : ${NEWS[o.order_status].replace("{n}", o.order_number)}`);
+export const whatsApp = (o: Order) => getClientWhatsAppUrl(o.customer_phone, `Bonjour ${o.customer_name}, ici Odm's Shopping : ${NEWS[o.order_status].replaceAll("{n}", o.order_number)}`);
 
 export const PAYMENTS: Record<string, string> = { cash_on_delivery: "Espèces", airtel_money: "Airtel Money", moov_money: "Moov Money" };
 

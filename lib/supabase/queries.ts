@@ -7,7 +7,7 @@ import type { RawDashboard, RawOrder, RawProduct } from "@/lib/admin/dashboard";
 import type { RawReport, ReportOrder } from "@/lib/admin/reports";
 import type {
   Product, Category, Brand, Order, Profile, Address,
-  Review, Payment, ContactMessage,
+  Review, Payment, ContactMessage, PublicReviews,
 } from "@/types";
 
 function logError(fn: string, error: unknown) {
@@ -337,6 +337,14 @@ export async function isInWishlist(userId: string, productId: string): Promise<b
   return !!data;
 }
 
+// ─── REVIEWS ───
+
+export async function getProductReviews(productId: string): Promise<PublicReviews> {
+  const { data, error } = await createPublicClient().rpc("product_reviews", { p_product: productId });
+  if (error) logError("getProductReviews", error);
+  return (data as PublicReviews | null) ?? { counts: [], list: [] };
+}
+
 // ─── REVIEWS (admin) ──────────────────────────────────────────────────────────
 
 /** null si la lecture échoue : une liste vide ferait croire qu'il n'y a rien. */
@@ -347,7 +355,8 @@ export async function getAdminReviews(): Promise<Review[] | null> {
     .select(`
       *,
       product:products(id, name, slug, main_image_url),
-      profile:profiles(first_name, last_name, email, phone)
+      profile:profiles(first_name, last_name, email, phone),
+      order:orders(order_number, customer_name, customer_phone)
     `)
     .order("created_at", { ascending: false });
 

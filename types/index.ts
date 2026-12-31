@@ -65,7 +65,8 @@ export interface Product {
   brand?: Brand;
   images?: ProductImage[];
   variants?: ProductVariant[];
-  rating?: number;
+  /** Moyenne des avis validés, tenue à jour par la base. */
+  rating?: number | null;
   review_count?: number;
 }
 
@@ -187,6 +188,19 @@ export interface Review {
   created_at: string;
   product?: Pick<Product, "id" | "name" | "slug" | "main_image_url">;
   profile?: Pick<Profile, "first_name" | "last_name" | "email" | "phone">;
+  order?: Pick<Order, "order_number" | "customer_name" | "customer_phone">;
+}
+
+/** Avis validés d'un produit : counts[0] compte les notes de 1 étoile. */
+export interface PublicReviews {
+  counts: number[];
+  list: { id: string; author: string; rating: number; comment: string | null; created_at: string; verified: boolean }[];
+}
+
+/** Un article d'une commande livrée, avec l'avis du client s'il l'a donné. */
+export interface OrderReview {
+  product_id: string; name: string; image: string | null;
+  rating: number | null; comment: string | null; is_approved: boolean | null;
 }
 
 export interface Payment {

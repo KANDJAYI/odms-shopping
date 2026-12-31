@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Package, Eye, Truck } from "lucide-react";
+import { Package, Eye, Star, Truck } from "lucide-react";
 import { formatPrice, formatDate } from "@/lib/utils";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import { getCurrentProfile, getUserOrders } from "@/lib/supabase/queries";
@@ -72,7 +72,7 @@ export default async function CommandesPage() {
                   </p>
                 )}
 
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <Link
                     href={`/suivi-commande?numero=${order.order_number}`}
                     className="flex items-center gap-1.5 text-sm border border-gray-200 px-4 py-2 rounded-xl hover:border-[#16A34A] hover:text-[#16A34A] transition-colors"
@@ -87,6 +87,12 @@ export default async function CommandesPage() {
                     <Truck size={14} />
                     Suivi
                   </Link>
+                  {order.order_status === "delivered" && (
+                    <Link href={`/suivi-commande?numero=${order.order_number}#avis`} className="flex items-center gap-1.5 rounded-xl bg-[#FFC94D] px-4 py-2 text-sm font-semibold text-[#0F172A] transition-colors hover:bg-[#FFB81C]">
+                      <Star size={14} fill="currentColor" aria-hidden />
+                      Donner mon avis
+                    </Link>
+                  )}
                 </div>
               </div>
             );
