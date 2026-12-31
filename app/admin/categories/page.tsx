@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import { getAllCategories, getProductCountByCategory } from "@/lib/supabase/queries";
-import CategoriesContent from "./CategoriesContent";
+import TaxonomyContent from "@/components/admin/TaxonomyContent";
+import { getAllCategories, getTaxonomyProducts } from "@/lib/supabase/queries";
 
-export const metadata: Metadata = { title: "Gestion catégories" };
+export const metadata: Metadata = { title: "Catégories" };
 
 export default async function AdminCategoriesPage() {
-  const [categories, counts] = await Promise.all([
-    getAllCategories(),
-    getProductCountByCategory(),
-  ]);
-  return <CategoriesContent categories={categories} counts={counts} />;
+  const [rows, products] = await Promise.all([getAllCategories(), getTaxonomyProducts()]);
+  return <TaxonomyContent kind="category" items={rows.map((row) => ({ ...row, image: row.image_url }))} products={products} />;
 }

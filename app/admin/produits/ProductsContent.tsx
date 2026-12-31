@@ -15,6 +15,8 @@ import type { Brand, Category, Product, ProductStatus } from "@/types";
 import { isLow, missing, STATUS_LABELS, STATUS_TINT, stockOf, stockTone } from "./shared";
 
 const PAGE_SIZE = 20;
+/** Filtre des produits sans catégorie ou sans marque. */
+const NONE = "aucune";
 const SORTS: Record<string, { label: string; by?: (a: Product, b: Product) => number }> = {
   recent: { label: "Plus récents" },
   name: { label: "Nom, de A à Z", by: (a, b) => a.name.localeCompare(b.name, "fr") },
@@ -128,12 +130,12 @@ function ProductRow({ product, onStatus, ...row }: RowProps) {
   );
 }
 
-export default function ProductsContent({ products, categories, brands, initialSearch }: { products: Product[]; categories: Category[]; brands: Brand[]; initialSearch: string }) {
+export default function ProductsContent({ products, categories, brands, initialSearch, initialCategory, initialBrand }: { products: Product[]; categories: Category[]; brands: Brand[]; initialSearch: string; initialCategory: string; initialBrand: string }) {
   const router = useRouter();
   const [search, setSearch] = useState(initialSearch);
   const [view, setView] = useState("all");
-  const [category, setCategory] = useState("");
-  const [brand, setBrand] = useState("");
+  const [category, setCategory] = useState(initialCategory);
+  const [brand, setBrand] = useState(initialBrand);
   const [sort, setSort] = useState("recent");
   const [asList, setAsList] = useState(false);
   const [page, setPage] = useState(1);
@@ -144,7 +146,7 @@ export default function ProductsContent({ products, categories, brands, initialS
   const scope = useMemo(() => {
     const words = normalize(search).split(/\s+/).filter(Boolean);
     return products.filter((p) => {
-      if ((category && p.category_id !== category) || (brand && p.brand_id !== brand)) return false;
+      if ((category && (p.category_id ?? NONE) !== category) || (brand && (p.brand_id ?? NONE) !== brand)) return false;
       const text = normalize(`${p.name} ${p.sku ?? ""} ${p.brand?.name ?? ""} ${p.category?.name ?? ""}`);
       return words.every((word) => text.includes(word));
     });
@@ -208,8 +210,8 @@ export default function ProductsContent({ products, categories, brands, initialS
       <section aria-label="Recherche et filtres" className={cn("mt-2.5 space-y-3 p-3.5 @6xl:mt-3.5", SURFACE)}>
         <div className="grid grid-cols-2 gap-2 @2xl:flex @2xl:flex-wrap">
           <SearchBox label="Rechercher un produit" placeholder="Nom, marque ou référence" value={search} onChange={apply(setSearch)} className="col-span-2 @2xl:basis-full @4xl:flex-1 @4xl:basis-0" />
-          <Picker label="Catégorie" value={category} onChange={apply(setCategory)} options={[["", "Toutes catégories"], ...categories.map((c): [string, string] => [c.id, c.name])]} className="@2xl:flex-1 @4xl:w-42 @4xl:flex-none" />
-          <Picker label="Marque" value={brand} onChange={apply(setBrand)} options={[["", "Toutes marques"], ...brands.map((b): [string, string] => [b.id, b.name])]} className="@2xl:flex-1 @4xl:w-36 @4xl:flex-none" />
+          <Picker label="Catégorie" value={category} onChange={apply(setCategory)} options={[["", "Toutes catégories"], [NONE, "Sans catégorie"], ...categories.map((c): [string, string] => [c.id, c.name])]} className="@2xl:flex-1 @4xl:w-42 @4xl:flex-none" />
+          <Picker label="Marque" value={brand} onChange={apply(setBrand)} options={[["", "Toutes marques"], [NONE, "Sans marque"], ...brands.map((b): [string, string] => [b.id, b.name])]} className="@2xl:flex-1 @4xl:w-36 @4xl:flex-none" />
           <Picker label="Trier par" value={sort} onChange={apply(setSort)} options={Object.entries(SORTS).map(([key, s]) => [key, s.label])} className="@2xl:flex-1 @4xl:w-38 @4xl:flex-none" />
           <div role="group" aria-label="Affichage" className="flex justify-self-end rounded-lg border border-white/10 bg-[#0b1326] p-px">
             <button type="button" aria-label="En photos" title="En photos" aria-pressed={!asList} onClick={() => setAsList(false)} className={toggle(!asList)}><LayoutGrid size={15} aria-hidden /></button>

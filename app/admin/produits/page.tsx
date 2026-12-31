@@ -6,7 +6,8 @@ export const metadata: Metadata = { title: "Produits" };
 
 export default async function AdminProduitsPage({ searchParams }: PageProps<"/admin/produits">) {
   const [products, categories, brands, params] = await Promise.all([getAdminProducts(), getAllCategories(), getAllBrands(), searchParams]);
-  const query = typeof params.q === "string" ? params.q : "";
+  const text = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
+  const query = text(params.q), category = text(params.categorie), brand = text(params.marque);
   // La clé relance la recherche quand on en tape une autre dans la barre du haut.
-  return <ProductsContent key={query} products={products} categories={categories} brands={brands} initialSearch={query} />;
+  return <ProductsContent key={`${query}|${category}|${brand}`} products={products} categories={categories} brands={brands} initialSearch={query} initialCategory={category} initialBrand={brand} />;
 }

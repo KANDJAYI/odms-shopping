@@ -509,14 +509,25 @@ export async function adminDeleteCategory(id: string) {
   ]);
 
   if ((productCount ?? 0) > 0)
-    throw new Error(`Impossible de supprimer : ${productCount} produit(s) rattaché(s) à cette catégorie.`);
+    return { error: `elle contient encore ${productCount} produit(s).` };
   if ((childCount ?? 0) > 0)
-    throw new Error(`Impossible de supprimer : ${childCount} sous-catégorie(s) rattachée(s).`);
+    return { error: `elle contient encore ${childCount} sous-catégorie(s).` };
 
   const { error } = await supabase.from("categories").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  if (error) return { error: error.message };
   revalidatePath("/admin/categories");
   refreshStore();
+  return { success: true };
+}
+
+/** Enregistre l'ordre d'affichage : la position dans la liste devient le rang. */
+export async function adminReorderCategories(ids: string[]): Promise<{ error?: string }> {
+  const supabase = await adminClient();
+  const results = await Promise.all(ids.map((id, i) => supabase.from("categories").update({ sort_order: i + 1 }).eq("id", id)));
+  const failed = results.find((r) => r.error);
+  revalidatePath("/admin/categories");
+  refreshStore();
+  return failed?.error ? { error: failed.error.message } : {};
 }
 
 // ─── ADMIN — BRANDS ──────────────────────────────────────────────────────────
@@ -574,12 +585,13 @@ export async function adminDeleteBrand(id: string) {
   const { count } = await supabase
     .from("products").select("id", { count: "exact", head: true }).eq("brand_id", id);
   if ((count ?? 0) > 0)
-    throw new Error(`Impossible de supprimer : ${count} produit(s) rattaché(s) à cette marque.`);
+    return { error: `elle contient encore ${count} produit(s).` };
 
   const { error } = await supabase.from("brands").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  if (error) return { error: error.message };
   revalidatePath("/admin/marques");
   refreshStore();
+  return { success: true };
 }
 
 // ─── ADMIN — ORDERS ───────────────────────────────────────────────────────────

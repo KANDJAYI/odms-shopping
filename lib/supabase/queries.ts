@@ -167,16 +167,14 @@ export async function getAllCategories(): Promise<Category[]> {
   return (data ?? []) as Category[];
 }
 
-/** Nombre de produits par catégorie (toutes statuts confondus) pour l'admin. */
-export async function getProductCountByCategory(): Promise<Record<string, number>> {
+export interface TaxonomyProduct { id: string; category_id: string | null; brand_id: string | null; main_image_url: string | null }
+
+/** Le strict nécessaire pour compter et illustrer catégories et marques dans l'admin. */
+export async function getTaxonomyProducts(): Promise<TaxonomyProduct[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("products").select("category_id");
-  if (error) { logError("getProductCountByCategory", error); return {}; }
-  const counts: Record<string, number> = {};
-  for (const row of (data ?? []) as { category_id: string | null }[]) {
-    if (row.category_id) counts[row.category_id] = (counts[row.category_id] ?? 0) + 1;
-  }
-  return counts;
+  const { data, error } = await supabase.from("products").select("id, category_id, brand_id, main_image_url").order("created_at", { ascending: false });
+  if (error) { logError("getTaxonomyProducts", error); return []; }
+  return (data ?? []) as TaxonomyProduct[];
 }
 
 // ─── BRANDS ─────────────────────────────────────────────────────────────────
@@ -202,18 +200,6 @@ export async function getAllBrands(): Promise<Brand[]> {
 
   if (error) return [];
   return (data ?? []) as Brand[];
-}
-
-/** Nombre de produits par marque (tous statuts) pour l'admin. */
-export async function getProductCountByBrand(): Promise<Record<string, number>> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("products").select("brand_id");
-  if (error) { logError("getProductCountByBrand", error); return {}; }
-  const counts: Record<string, number> = {};
-  for (const row of (data ?? []) as { brand_id: string | null }[]) {
-    if (row.brand_id) counts[row.brand_id] = (counts[row.brand_id] ?? 0) + 1;
-  }
-  return counts;
 }
 
 // ─── ORDERS ─────────────────────────────────────────────────────────────────
