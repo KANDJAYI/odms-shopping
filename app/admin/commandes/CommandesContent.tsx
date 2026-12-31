@@ -7,47 +7,14 @@ import {
   ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Loader2, MessageCircle, Package, PackageCheck, Search, ShoppingBag, Truck, X,
 } from "lucide-react";
 import { amount, CLICKABLE, Figure, Glow, MUTED, SURFACE } from "@/components/admin/dashboard/ui";
-import { clock, duration, LATE_AFTER_MINUTES, shortDate, startOfDay } from "@/lib/admin/dashboard";
+import { duration, LATE_AFTER_MINUTES, startOfDay } from "@/lib/admin/dashboard";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import { adminUpdateOrderStatus } from "@/lib/supabase/actions";
-import { cn, formatPrice, getClientWhatsAppUrl } from "@/lib/utils";
+import { cn, formatPrice } from "@/lib/utils";
 import type { Order, OrderStatus } from "@/types";
+import { confirmStatus, DAY, NEXT, PAYMENTS, PillSelect, STEPS, TINT, when, whatsApp } from "./shared";
 
-const DAY = 86_400_000;
 const PAGE_SIZE = 15;
-const STEPS: OrderStatus[] = ["pending", "confirmed", "preparing", "shipped", "out_for_delivery", "delivered"];
-
-const TINT: Record<OrderStatus, string> = {
-  pending: "bg-[#ffb35c]/16 text-[#ffc98a]",
-  confirmed: "bg-[#3987e5]/22 text-[#9cc6fb]",
-  preparing: "bg-[#a78bfa]/20 text-[#cdbdff]",
-  shipped: "bg-[#22b8cf]/18 text-[#8be3f0]",
-  out_for_delivery: "bg-[#ff9b70]/18 text-[#ffc0a3]",
-  delivered: "bg-[#3ddc84]/16 text-[#6ff0a8]",
-  cancelled: "bg-[#ff6b6b]/16 text-[#ff9d9d]",
-  returned: "bg-white/10 text-[#dfe6f2]",
-};
-/** L'étape suivante d'une commande, en un clic. */
-const NEXT: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
-  pending: { status: "confirmed", label: "Confirmer" },
-  confirmed: { status: "preparing", label: "Préparer" },
-  preparing: { status: "shipped", label: "Expédier" },
-  shipped: { status: "out_for_delivery", label: "En livraison" },
-  out_for_delivery: { status: "delivered", label: "Livrée" },
-};
-const NEWS: Record<OrderStatus, string> = {
-  pending: "nous avons bien reçu votre commande {n}. Pouvez-vous nous la confirmer ?",
-  confirmed: "votre commande {n} est confirmée.",
-  preparing: "votre commande {n} est en cours de préparation.",
-  shipped: "votre commande {n} est expédiée.",
-  out_for_delivery: "votre commande {n} est en cours de livraison.",
-  delivered: "votre commande {n} est livrée. Merci pour votre confiance !",
-  cancelled: "votre commande {n} est annulée. Écrivez-nous si vous avez une question.",
-  returned: "nous avons bien enregistré le retour de votre commande {n}.",
-};
-const whatsApp = (o: Order) => getClientWhatsAppUrl(o.customer_phone, `Bonjour ${o.customer_name}, ici Odm's Shopping : ${NEWS[o.order_status].replace("{n}", o.order_number)}`);
-
-const PAYMENTS: Record<string, string> = { cash_on_delivery: "Espèces", airtel_money: "Airtel Money", moov_money: "Moov Money" };
 const PERIODS: Record<string, string> = { all: "Toutes les dates", today: "Aujourd'hui", week: "7 derniers jours", month: "30 derniers jours" };
 /** Jours comptés par chaque filtre, aujourd'hui compris : comme sur le tableau de bord. */
 const PERIOD_DAYS: Record<string, number> = { today: 1, week: 7, month: 30 };
@@ -61,13 +28,6 @@ const matches = (filter: string, status: OrderStatus) => !filter || (GROUPS[filt
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 const revenue = (orders: Order[]) => orders.reduce((total, o) => total + (o.total_amount ?? 0), 0);
-
-function when(at: number, now: number) {
-  if (startOfDay(at) === startOfDay(now)) return `Aujourd'hui, ${clock(at)}`;
-  if (startOfDay(at) === startOfDay(now) - DAY) return `Hier, ${clock(at)}`;
-  const year = new Date(at).getUTCFullYear();
-  return `${shortDate(at)}${year === new Date(now).getUTCFullYear() ? "" : ` ${year}`}, ${clock(at)}`;
-}
 
 function Tile({ label, value, unit, note, icon: Icon, tint, active, onClick, className }: {
   label: string; value: string; unit?: string; note: ReactNode; icon: typeof Clock3; tint: string; active: boolean; onClick: () => void; className?: string;
@@ -125,13 +85,7 @@ function OrderRow({ order, now, busy, locked, onStatus }: { order: Order; now: n
       </div>
 
       <div className="min-w-0">
-        <span className={cn("relative z-10 inline-flex max-w-full items-center rounded-full", TINT[status])}>
-          <select aria-label={`Statut de la commande ${order.order_number}`} value={status} disabled={locked} onChange={(e) => onStatus(order, e.target.value as OrderStatus)}
-            className="h-7 max-w-full cursor-pointer appearance-none truncate rounded-full bg-transparent pl-2.5 pr-7 text-[11px] font-semibold scheme-dark outline-none focus-visible:ring-2 focus-visible:ring-green-light disabled:cursor-wait [&>option]:bg-[#141f38] [&>option]:text-white">
-            {Object.entries(ORDER_STATUS_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-          <ChevronDown size={13} aria-hidden className="pointer-events-none absolute right-2" />
-        </span>
+        <PillSelect label={`Statut de la commande ${order.order_number}`} value={status} options={ORDER_STATUS_LABELS} tint={TINT[status]} disabled={locked} onChange={(value) => onStatus(order, value as OrderStatus)} />
         {step >= 0 && <span aria-hidden className="mt-1.5 flex max-w-36 gap-0.5">{STEPS.map((s, i) => <span key={s} className={cn("h-1 flex-1 rounded-full", i > step ? "bg-white/10" : late ? "bg-[#ff6b6b]" : status === "delivered" ? "bg-[#3ddc84]" : "bg-[#3987e5]")} />)}</span>}
         <p className={cn("mt-1.5 text-[11px]", late ? "font-semibold text-[#ff9d9d]" : MUTED)}>{late ? `En retard : ${duration(minutes)}` : when(at, now)}</p>
       </div>
@@ -191,7 +145,7 @@ export default function CommandesContent({ initialOrders, now, initialStatus = "
   const tileActive = (value: string) => status === value && !payment && !search.trim() && period === "all";
 
   async function changeStatus(order: Order, next: OrderStatus) {
-    if ((next === "cancelled" || next === "returned") && !window.confirm(`Passer la commande ${order.order_number} à « ${ORDER_STATUS_LABELS[next]} » ? Ses articles seront remis en stock.`)) return;
+    if (!confirmStatus(order, next)) return;
     setUpdating(order.id);
     setNotice(null);
     const result: { error?: string } = await adminUpdateOrderStatus(order.id, next).catch(() => ({ error: "connexion impossible, réessayez." }));

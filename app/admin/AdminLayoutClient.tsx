@@ -37,7 +37,7 @@ type NavGroup = { label: string; icon: NavIcon; children: { href: string; label:
 type NavItem = NavLeaf | NavGroup;
 
 /** Pages au fond sombre. */
-const DARK_PAGES = ["/admin/dashboard", "/admin/commandes"];
+const isDark = (path: string) => path === "/admin/dashboard" || path.startsWith("/admin/commandes");
 
 const NAV: NavItem[] = [
   { href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
@@ -376,7 +376,7 @@ export default function AdminLayoutClient({
         </header>
 
         {/* Contenu */}
-        <main className={cn("flex-1 overflow-y-auto overflow-x-hidden p-4", DARK_PAGES.includes(pathname) ? "bg-[#060B18]" : "md:p-6")}>{children}</main>
+        <main className={cn("flex-1 overflow-y-auto overflow-x-hidden p-4", isDark(pathname) ? "bg-[#060B18]" : "md:p-6")}>{children}</main>
       </div>
     </div>
   );
