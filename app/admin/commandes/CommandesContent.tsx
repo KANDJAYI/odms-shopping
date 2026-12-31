@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Eye, MessageCircle, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatPrice, formatDate, getClientWhatsAppUrl } from "@/lib/utils";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
+import { startOfDay } from "@/lib/admin/dashboard";
 import { adminUpdateOrderStatus } from "@/lib/supabase/actions";
 import type { Order } from "@/types";
 
@@ -28,17 +29,21 @@ const PAYMENT_LABELS: Record<string, string> = {
 const DATE_FILTERS: { value: string; label: string }[] = [
   { value: "all",   label: "Toutes les dates" },
   { value: "today", label: "Aujourd'hui" },
-  { value: "7d",    label: "7 derniers jours" },
-  { value: "30d",   label: "30 derniers jours" },
+  { value: "week",  label: "7 derniers jours" },
+  { value: "month", label: "30 derniers jours" },
 ];
+/** Jours comptés par chaque filtre, aujourd'hui compris : comme sur le tableau de bord. */
+const PERIOD_DAYS: Record<string, number> = { today: 1, week: 7, month: 30 };
+/** Statut « ventes » : tout sauf les commandes annulées ou retournées. */
+const SALES = "ventes";
 
 const PAGE_SIZE = 15;
 
-export default function CommandesContent({ initialOrders }: { initialOrders: Order[] }) {
+export default function CommandesContent({ initialOrders, initialStatus = "", initialPeriod = "" }: { initialOrders: Order[]; initialStatus?: string; initialPeriod?: string }) {
   const [orders, setOrders] = useState<Order[]>(initialOrders);
-  const [filterStatus, setFilterStatus] = useState("");
+  const [filterStatus, setFilterStatus] = useState(initialStatus === SALES || initialStatus in ORDER_STATUS_LABELS ? initialStatus : "");
   const [filterPayment, setFilterPayment] = useState("");
-  const [filterDate, setFilterDate] = useState("all");
+  const [filterDate, setFilterDate] = useState(initialPeriod in PERIOD_DAYS ? initialPeriod : "all");
   const [search, setSearch] = useState("");
   const [updating, setUpdating] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -59,22 +64,17 @@ export default function CommandesContent({ initialOrders }: { initialOrders: Ord
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const dayMs = 86_400_000;
+    const days = PERIOD_DAYS[filterDate];
+    const since = days ? startOfDay(now) - (days - 1) * 86_400_000 : 0;
     return orders.filter((o) => {
-      if (filterStatus && o.order_status !== filterStatus) return false;
+      if (filterStatus === SALES) {
+        if (o.order_status === "cancelled" || o.order_status === "returned") return false;
+      } else if (filterStatus && o.order_status !== filterStatus) return false;
       if (filterPayment && o.payment_method !== filterPayment) return false;
       if (q && !o.order_number.toLowerCase().includes(q) &&
           !o.customer_name.toLowerCase().includes(q) &&
           !(o.customer_phone ?? "").includes(q)) return false;
-      if (filterDate !== "all") {
-        const age = now - new Date(o.created_at).getTime();
-        if (filterDate === "today") {
-          const d = new Date(o.created_at); const today = new Date();
-          if (d.toDateString() !== today.toDateString()) return false;
-        } else if (filterDate === "7d" && age > 7 * dayMs) return false;
-        else if (filterDate === "30d" && age > 30 * dayMs) return false;
-      }
-      return true;
+      return Date.parse(o.created_at) >= since;
     });
   }, [orders, filterStatus, filterPayment, filterDate, search, now]);
 
@@ -83,6 +83,8 @@ export default function CommandesContent({ initialOrders }: { initialOrders: Ord
   const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const resetPage = () => setPage(1);
+  const isFiltered = Boolean(filterStatus || filterPayment || search.trim()) || filterDate !== "all";
+  const clearFilters = () => { setFilterStatus(""); setFilterPayment(""); setFilterDate("all"); setSearch(""); resetPage(); };
 
   async function handleStatusChange(orderId: string, newStatus: string) {
     setUpdating(orderId);
@@ -123,20 +125,29 @@ export default function CommandesContent({ initialOrders }: { initialOrders: Ord
           />
         </div>
         <div className="grid sm:grid-cols-3 gap-3">
-          <select value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); resetPage(); }} className="text-sm border border-gray-200 rounded-lg px-3 py-2.5 outline-none focus:border-[#16A34A] bg-white">
+          <select aria-label="Statut" value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value); resetPage(); }} className="text-sm border border-gray-200 rounded-lg px-3 py-2.5 outline-none focus:border-[#16A34A] bg-white">
             <option value="">Tous les statuts</option>
+            <option value={SALES}>Ventes (hors annulées et retournées)</option>
             {Object.entries(ORDER_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
-          <select value={filterPayment} onChange={(e) => { setFilterPayment(e.target.value); resetPage(); }} className="text-sm border border-gray-200 rounded-lg px-3 py-2.5 outline-none focus:border-[#16A34A] bg-white">
+          <select aria-label="Paiement" value={filterPayment} onChange={(e) => { setFilterPayment(e.target.value); resetPage(); }} className="text-sm border border-gray-200 rounded-lg px-3 py-2.5 outline-none focus:border-[#16A34A] bg-white">
             <option value="">Tous les paiements</option>
             <option value="cash_on_delivery">Espèces</option>
             <option value="airtel_money">Airtel Money</option>
             <option value="moov_money">Moov Money</option>
           </select>
-          <select value={filterDate} onChange={(e) => { setFilterDate(e.target.value); resetPage(); }} className="text-sm border border-gray-200 rounded-lg px-3 py-2.5 outline-none focus:border-[#16A34A] bg-white">
+          <select aria-label="Date" value={filterDate} onChange={(e) => { setFilterDate(e.target.value); resetPage(); }} className="text-sm border border-gray-200 rounded-lg px-3 py-2.5 outline-none focus:border-[#16A34A] bg-white">
             {DATE_FILTERS.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
           </select>
         </div>
+        {isFiltered && (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p role="status" className="text-[#0F172A]">
+              <strong>{filtered.length} commande{filtered.length > 1 ? "s" : ""}</strong>, total {formatPrice(filtered.reduce((total, o) => total + o.total_amount, 0))}
+            </p>
+            <button type="button" onClick={clearFilters} className="font-semibold text-green-deep hover:underline">Tout afficher</button>
+          </div>
+        )}
       </div>
 
       {/* Table */}

@@ -51,7 +51,7 @@ const DAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 const local = (time: number) => new Date(time + OFFSET);
-const startOfDay = (time: number) => Math.floor((time + OFFSET) / DAY) * DAY - OFFSET;
+export const startOfDay = (time: number) => Math.floor((time + OFFSET) / DAY) * DAY - OFFSET;
 export const clock = (time: number) => {
   const d = local(time);
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
@@ -174,8 +174,8 @@ export function buildDashboard(raw: RawDashboard): DashboardData {
   if (pending.length) {
     const late = pending.filter((o) => age(o) >= LATE_AFTER_MINUTES).length;
     priorities.push(late
-      ? { id: "late", level: "critical", title: `Confirmer ${plural(late, "commande en retard", "commandes en retard")}`, detail: `La plus ancienne attend depuis ${duration(oldestMinutes)}`, href: "/admin/commandes" }
-      : { id: "pending", level: "warning", title: `Confirmer ${plural(pending.length, "commande", "commandes")}`, detail: `Reçue${pending.length > 1 ? "s" : ""} il y a ${duration(oldestMinutes)} au plus`, href: "/admin/commandes" });
+      ? { id: "late", level: "critical", title: `Confirmer ${plural(late, "commande en retard", "commandes en retard")}`, detail: `La plus ancienne attend depuis ${duration(oldestMinutes)}`, href: "/admin/commandes?statut=pending" }
+      : { id: "pending", level: "warning", title: `Confirmer ${plural(pending.length, "commande", "commandes")}`, detail: `Reçue${pending.length > 1 ? "s" : ""} il y a ${duration(oldestMinutes)} au plus`, href: "/admin/commandes?statut=pending" });
   }
   const running = stock.filter((s) => s.daysLeft !== null && s.daysLeft <= 7);
   if (running.length) {

@@ -18,6 +18,9 @@ const PERIODS: Record<PeriodKey, { tab: string; of: string; versus: string; curr
   week: { tab: "7 jours", of: "sur 7 jours", versus: "face aux 7 jours d'avant", current: "Ces 7 jours", previous: "Les 7 d'avant" },
   month: { tab: "30 jours", of: "sur 30 jours", versus: "face aux 30 jours d'avant", current: "Ces 30 jours", previous: "Les 30 d'avant" },
 };
+/** La liste des commandes que compte une carte : mêmes statuts, même période. */
+const ordersHref = (status: string, period?: PeriodKey) => `/admin/commandes?statut=${status}${period ? `&periode=${period}` : ""}`;
+const CLICKABLE = "transition hover:-translate-y-0.5 hover:border-white/25 hover:brightness-110";
 const REFRESH_MS = 60_000;
 const MUTED = "text-[#a9b6cc]";
 
@@ -57,7 +60,7 @@ function Change({ now, before, versus }: { now: number; before: number; versus: 
 
 /** Petite carte de tête : un intitulé, un chiffre, une ligne d'explication. */
 function Tile({ label, value, unit, note, icon: Icon, tint, href, className }: {
-  label: string; value: string; unit?: string; note: ReactNode; icon: typeof Info; tint: string; href?: string; className?: string;
+  label: string; value: string; unit?: string; note: ReactNode; icon: typeof Info; tint: string; href: string; className?: string;
 }) {
   const body = (
     <>
@@ -69,8 +72,7 @@ function Tile({ label, value, unit, note, icon: Icon, tint, href, className }: {
       <span className={cn("mt-auto block text-[11px] leading-snug", MUTED)}>{note}</span>
     </>
   );
-  const style = cn("@2xl:col-span-3 flex min-h-28 min-w-0 flex-col gap-1.5 p-3.5", SURFACE, className);
-  return href ? <Link href={href} className={cn(style, "transition-transform hover:-translate-y-0.5")}>{body}</Link> : <div className={style}>{body}</div>;
+  return <Link href={href} title="Voir ces commandes" className={cn("@2xl:col-span-3 flex min-h-28 min-w-0 flex-col gap-1.5 p-3.5", SURFACE, CLICKABLE, className)}>{body}</Link>;
 }
 
 /** Carte à deux vues : le graphique, ou les mêmes chiffres en tableau. */
@@ -90,7 +92,7 @@ function ChartCard({ title, header, chart, table, className }: { title: string; 
   );
 }
 
-function SalesTile({ goal, period, suggested, label, versus, trend }: { goal: number | null; period: PeriodData; suggested: number; label: string; versus: string; trend: number[] }) {
+function SalesTile({ goal, period, suggested, label, versus, trend, href }: { goal: number | null; period: PeriodData; suggested: number; label: string; versus: string; trend: number[]; href: string }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
@@ -121,12 +123,12 @@ function SalesTile({ goal, period, suggested, label, versus, trend }: { goal: nu
 
   const target = (goal ?? 0) * period.goalDays, percent = target ? Math.round((period.sales / target) * 100) : 0;
   return (
-    <div className={shell}>
+    <div className={cn(shell, CLICKABLE)}>
       <div className="absolute inset-x-0 bottom-0 -z-10 h-1/2 opacity-60"><Sparkline values={trend} /></div>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-medium text-white">{label}</h2>
+        <h2 className="text-xs font-medium text-white"><Link href={href} title="Voir ces commandes" className="after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-white">{label}</Link></h2>
         {goal ? (
-          <button type="button" onClick={() => setEditing(true)} aria-label={`Modifier l'objectif : ${percent} % de ${amount(target)} FCFA`} title={`Objectif : ${amount(target)} FCFA`} className="-m-1 grid size-9 shrink-0 place-items-center rounded-full">
+          <button type="button" onClick={() => setEditing(true)} aria-label={`Modifier l'objectif : ${percent} % de ${amount(target)} FCFA`} title={`Objectif : ${amount(target)} FCFA`} className="relative z-10 -m-1 grid size-9 shrink-0 place-items-center rounded-full">
             <svg viewBox="0 0 40 40" aria-hidden className="col-start-1 row-start-1 size-9 -rotate-90" fill="none" strokeWidth="4">
               <circle cx="20" cy="20" r="17" stroke="#fff" strokeOpacity=".22" />
               {percent > 0 && <circle cx="20" cy="20" r="17" stroke="#fff" strokeLinecap="round" pathLength="100" strokeDasharray={`${Math.min(100, percent)} 100`} />}
@@ -134,7 +136,7 @@ function SalesTile({ goal, period, suggested, label, versus, trend }: { goal: nu
             <span className="col-start-1 row-start-1 text-[10px] font-bold text-white">{percent > 999 ? "999+" : percent < 100 ? `${percent}%` : percent}</span>
           </button>
         ) : (
-          <button type="button" onClick={() => setEditing(true)} aria-label="Fixer un objectif par jour" title="Fixer un objectif par jour" className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/18 text-white hover:bg-white/30"><Target size={15} aria-hidden /></button>
+          <button type="button" onClick={() => setEditing(true)} aria-label="Fixer un objectif par jour" title="Fixer un objectif par jour" className="relative z-10 grid size-7 shrink-0 place-items-center rounded-lg bg-white/18 text-white hover:bg-white/30"><Target size={15} aria-hidden /></button>
         )}
       </div>
       <Figure value={amount(period.sales)} unit="FCFA" />
@@ -239,13 +241,13 @@ export default function Dashboard({ data }: { data: DashboardData }) {
       {!data.complete && <p role="alert" className="mb-3 flex items-center gap-2 rounded-xl bg-[#3b1d25] px-3.5 py-2.5 text-xs text-white"><CircleAlert size={16} aria-hidden className="shrink-0 text-[#ff7b7b]" />Une partie des données n&apos;a pas pu être lue : certains chiffres sont peut-être incomplets.</p>}
 
       <div className="grid grid-cols-2 gap-2.5 @2xl:grid-cols-12 @6xl:gap-3.5">
-        <SalesTile key={key} goal={data.dailyGoal} period={p} suggested={suggested} label={`Ventes ${words.of}`} versus={words.versus} trend={trend} />
-        <Tile label="Commandes" value={String(p.orders)} icon={ShoppingBag} tint="bg-[#3987e5]/22 text-[#9cc6fb]" note={<Change now={p.orders} before={p.previousOrders} versus={words.versus} />} />
-        <Tile label="À confirmer" value={String(data.toConfirm)} icon={late ? CircleAlert : data.toConfirm ? Clock3 : CircleCheck} href={data.toConfirm ? "/admin/commandes" : undefined}
+        <SalesTile key={key} goal={data.dailyGoal} period={p} suggested={suggested} label={`Ventes ${words.of}`} versus={words.versus} trend={trend} href={ordersHref("ventes", key)} />
+        <Tile label="Commandes" href={ordersHref("ventes", key)} value={String(p.orders)} icon={ShoppingBag} tint="bg-[#3987e5]/22 text-[#9cc6fb]" note={<Change now={p.orders} before={p.previousOrders} versus={words.versus} />} />
+        <Tile label="À confirmer" value={String(data.toConfirm)} icon={late ? CircleAlert : data.toConfirm ? Clock3 : CircleCheck} href={ordersHref("pending")}
           tint={late ? "bg-[#ff6b6b] text-[#2a0f15]" : data.toConfirm ? "bg-[#ffb35c]/20 text-[#ffc98a]" : "bg-[#3ddc84]/18 text-[#6ff0a8]"}
           className={late ? "border-[#ff6b6b]/70 from-[#4a1f2a] to-[#2a141d]" : undefined}
           note={data.toConfirm ? <>{late && <strong className="text-white">En retard. </strong>}La plus ancienne : {duration(data.oldestMinutes)}</> : "Tout est confirmé"} />
-        <Tile label="Livrées" value={String(p.delivered)} icon={PackageCheck} tint="bg-[#199e70]/28 text-[#7ce8c0]" note={p.cancelled ? `${p.cancelled} annulée${p.cancelled > 1 ? "s" : ""} ou retournée${p.cancelled > 1 ? "s" : ""}` : "Aucune annulation"} />
+        <Tile label="Livrées" href={ordersHref("delivered", key)} value={String(p.delivered)} icon={PackageCheck} tint="bg-[#199e70]/28 text-[#7ce8c0]" note={p.cancelled ? `${p.cancelled} annulée${p.cancelled > 1 ? "s" : ""} ou retournée${p.cancelled > 1 ? "s" : ""}` : "Aucune annulation"} />
 
         <ChartCard title={`Commandes ${words.of}`} className="@2xl:col-span-7"
           header={<div className="mb-4"><Legend line items={[[BLUE, words.current], [ORANGE, words.previous]]} /></div>}
