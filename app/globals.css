@@ -91,6 +91,7 @@ h1, h2, h3 { text-wrap: balance; }
 @keyframes hero-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
 @keyframes shrink-x { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes ring-in { from { stroke-dasharray: 0 100; } }
 .animate-shrink-x { animation: shrink-x linear forwards; transform-origin: left; }
 
 /* La photo du produit glisse de la grille vers sa fiche */

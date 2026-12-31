@@ -28,7 +28,7 @@ export interface Customer {
 }
 
 /** 062 57 37 48, +241 62 57 37 48 et 62573748 sont le même numéro. */
-const phoneKey = (phone?: string | null) => {
+export const phoneKey = (phone?: string | null) => {
   const digits = (phone ?? "").replace(/\D/g, "");
   return digits.length >= 8 ? digits.slice(-8) : "";
 };

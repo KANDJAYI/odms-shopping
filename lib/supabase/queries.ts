@@ -4,6 +4,7 @@ import { createPublicClient } from "./public";
 import { DEFAULT_DELIVERY, type DeliverySettings } from "@/lib/catalog/delivery";
 import type { DeliveryAgent } from "@/lib/delivery/couriers";
 import type { RawDashboard, RawOrder, RawProduct } from "@/lib/admin/dashboard";
+import type { RawReport, ReportOrder } from "@/lib/admin/reports";
 import type {
   Product, Category, Brand, Order, Profile, Address,
   Review, Payment, ContactMessage,
@@ -336,45 +337,6 @@ export async function isInWishlist(userId: string, productId: string): Promise<b
   return !!data;
 }
 
-// ─── ADMIN STATS ─────────────────────────────────────────────────────────────
-
-export async function getAdminStats() {
-  const supabase = await createClient();
-
-  const [ordersRes, profilesRes, productsRes] = await Promise.all([
-    supabase.from("orders").select("id, total_amount, order_status, created_at"),
-    supabase.from("profiles").select("id, created_at").eq("role", "customer"),
-    supabase.from("products").select("id, stock_quantity, status").lt("stock_quantity", 5),
-  ]);
-
-  const orders = ordersRes.data ?? [];
-  const profiles = profilesRes.data ?? [];
-  const lowStock = productsRes.data ?? [];
-
-  const totalRevenue = orders
-    .filter((o: { order_status: string }) => o.order_status === "delivered")
-    .reduce((sum: number, o: { total_amount: number }) => sum + (o.total_amount ?? 0), 0);
-
-  const pending = orders.filter((o: { order_status: string }) => o.order_status === "pending").length;
-  const delivered = orders.filter((o: { order_status: string }) => o.order_status === "delivered").length;
-  const cancelled = orders.filter((o: { order_status: string }) => o.order_status === "cancelled").length;
-  const billable = orders.filter((o: { order_status: string }) => !["cancelled", "returned"].includes(o.order_status));
-  const avgOrder = billable.length
-    ? billable.reduce((sum: number, o: { total_amount: number }) => sum + (o.total_amount ?? 0), 0) / billable.length
-    : 0;
-
-  return {
-    totalRevenue,
-    totalOrders: orders.length,
-    pendingOrders: pending,
-    deliveredOrders: delivered,
-    cancelledOrders: cancelled,
-    totalCustomers: profiles.length,
-    avgOrderValue: avgOrder,
-    lowStockCount: lowStock.length,
-  };
-}
-
 // ─── REVIEWS (admin) ──────────────────────────────────────────────────────────
 
 export async function getAdminReviews(): Promise<Review[]> {
@@ -509,4 +471,23 @@ export async function getDashboardData(): Promise<RawDashboard> {
     unreadMessages: messages.count ?? 0, pendingReviews: reviews.count ?? 0,
     dailyGoal: goal > 0 ? goal : null, latency, now, complete,
   };
+}
+
+/** Deux ans de commandes, pour comparer une année à la précédente. */
+export async function getReportData(): Promise<RawReport> {
+  const supabase = await createClient(), now = Date.now(), since = new Date(now - 762 * 86_400_000).toISOString();
+  const orders: ReportOrder[] = [], size = 1000;
+  let complete = true;
+  const readOrders = async () => {
+    for (;;) {
+      const { data, error } = await supabase.from("orders").select(`${DASHBOARD_ORDER}, user_id, customer_phone`)
+        .gte("created_at", since).order("created_at", { ascending: false }).order("id").range(orders.length, orders.length + size - 1);
+      if (error) { complete = false; logError("getReportData", error); return; }
+      orders.push(...((data ?? []) as unknown as ReportOrder[]));
+      if ((data ?? []).length < size) return;
+    }
+  };
+  const [products] = await Promise.all([supabase.from("products").select("id, name, main_image_url, category:categories(name)"), readOrders()]);
+  if (products.error) { complete = false; logError("getReportData", products.error); }
+  return { orders, products: (products.data ?? []) as unknown as RawReport["products"], now, complete };
 }

@@ -5,12 +5,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowDown, ArrowRight, ArrowUp, ChartNoAxesColumn, CircleAlert, CircleCheck, Clock3, Download, Info, Maximize2, Minimize2, Package, PackageCheck, ShoppingBag, Table2, Target, TriangleAlert,
+  ArrowRight, CircleAlert, CircleCheck, Clock3, Download, Info, Maximize2, Minimize2, Package, PackageCheck, ShoppingBag, Target, TriangleAlert,
 } from "lucide-react";
 import { ORDER_STATUS_LABELS } from "@/lib/constants";
 import { adminSetDailyGoal } from "@/lib/supabase/actions";
 import { cn, formatPrice } from "@/lib/utils";
 import { clock, duration, LATE_AFTER_MINUTES, shortDate, type DashboardData, type PeriodData, type PeriodKey, type Priority } from "@/lib/admin/dashboard";
+import { Card, Change, ChartCard } from "./cards";
 import { BLUE, DataTable, GabonMap, HourBars, Legend, METHOD_LEGEND, ORANGE, OrdersLine, Sparkline } from "./charts";
 import { amount, CLICKABLE, Figure, Glow, MUTED, SURFACE } from "./ui";
 
@@ -22,28 +23,6 @@ const PERIODS: Record<PeriodKey, { tab: string; of: string; versus: string; curr
 /** La liste des commandes que compte une carte : mêmes statuts, même période. */
 const ordersHref = (status: string, period?: PeriodKey) => `/admin/commandes?statut=${status}${period ? `&periode=${period}` : ""}`;
 const REFRESH_MS = 60_000;
-
-const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
-
-function Card({ title, action, className, children }: { title: string; action?: ReactNode; className?: string; children: ReactNode }) {
-  return (
-    <section className={cn("col-span-2 flex min-w-0 flex-col p-3.5", SURFACE, className)}>
-      <div className="mb-2.5 flex min-h-6 items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold text-[#dfe6f2]">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Change({ now, before, versus }: { now: number; before: number; versus: string }) {
-  const value = change(now, before);
-  if (value === null) return <>{now > 0 ? "Rien à comparer avant" : "Pas encore de vente"}</>;
-  const Icon = value < 0 ? ArrowDown : ArrowUp;
-  if (value === 0) return <>Stable {versus}</>;
-  return <><span className="whitespace-nowrap font-bold text-white"><Icon size={13} aria-hidden className={cn("-mt-0.5 mr-0.5 inline", value < 0 ? "text-[#ff8f8f]" : "text-[#5ff0a0]")} /><span className="sr-only">{value < 0 ? "Baisse de " : "Hausse de "}</span>{Math.abs(value)} %</span> {versus}</>;
-}
 
 /** Petite carte de tête : un intitulé, un chiffre, une ligne d'explication. */
 function Tile({ label, value, unit, note, icon: Icon, tint, href, className }: {
@@ -60,23 +39,6 @@ function Tile({ label, value, unit, note, icon: Icon, tint, href, className }: {
     </>
   );
   return <Link href={href} title="Voir ces commandes" className={cn("@2xl:col-span-3 flex min-h-28 min-w-0 flex-col gap-1.5 p-3.5", SURFACE, CLICKABLE, className)}>{body}</Link>;
-}
-
-/** Carte à deux vues : le graphique, ou les mêmes chiffres en tableau. */
-function ChartCard({ title, header, chart, table, className }: { title: string; header?: ReactNode; chart: ReactNode; table: ReactNode; className?: string }) {
-  const [asTable, setAsTable] = useState(false);
-  const Icon = asTable ? ChartNoAxesColumn : Table2;
-  const label = asTable ? "Voir le graphique" : "Voir les chiffres";
-  return (
-    <Card title={title} className={className} action={
-      <button type="button" onClick={() => setAsTable(!asTable)} aria-label={`${title} : ${label.toLowerCase()}`} title={label} className={cn("-m-1.5 grid size-8 place-items-center rounded-lg hover:bg-white/8 hover:text-white", MUTED)}>
-        <Icon size={16} aria-hidden />
-      </button>
-    }>
-      {header}
-      {asTable ? table : chart}
-    </Card>
-  );
 }
 
 function SalesTile({ goal, period, suggested, label, versus, trend, href }: { goal: number | null; period: PeriodData; suggested: number; label: string; versus: string; trend: number[]; href: string }) {

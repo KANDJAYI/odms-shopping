@@ -66,7 +66,7 @@ function usePicker(count: number) {
   };
 }
 
-function Tooltip({ at, title, rows }: { at: number; title: string; rows: { color?: string; value: string; label: string }[] }) {
+export function Tooltip({ at, title, rows }: { at: number; title: string; rows: { color?: string; value: string; label: string }[] }) {
   return (
     <div
       role="status"
@@ -108,7 +108,9 @@ function Scale({ max, format = String }: { max: number; format?: (value: number)
   );
 }
 
-export function OrdersLine({ series, current, previous }: { series: SeriesPoint[]; current: string; previous: string }) {
+/** Deux courbes comparées : des commandes, ou de l'argent avec « money ». */
+export function OrdersLine({ series, current, previous, money, className = "min-h-36" }: { series: SeriesPoint[]; current: string; previous: string; money?: boolean; className?: string }) {
+  const show = (value: number) => (money ? `${Math.round(value).toLocaleString("fr-FR")} FCFA` : String(value));
   const { active, pick, keyboard } = usePicker(series.length);
   const max = niceMax(Math.max(...series.map((p) => Math.max(p.orders ?? 0, p.previous))));
   const x = (i: number) => (i / (series.length - 1)) * 100;
@@ -119,13 +121,13 @@ export function OrdersLine({ series, current, previous }: { series: SeriesPoint[
   const every = Math.ceil(series.length / 4);
 
   return (
-    <div className="flex min-h-36 flex-1 flex-col pl-6">
+    <div className={cn("flex flex-1 flex-col", money ? "pl-12" : "pl-6", className)}>
       <div
         {...keyboard} role="img" onPointerMove={(e) => pick(e, "point")} onPointerDown={(e) => pick(e, "point")}
-        aria-label={`Nombre de commandes, ${current.toLowerCase()} comparé à ${previous.toLowerCase()}. Flèches gauche et droite pour lire chaque point.`}
+        aria-label={`${money ? "Ventes" : "Nombre de commandes"}, ${current.toLowerCase()} comparé à ${previous.toLowerCase()}. Flèches gauche et droite pour lire chaque point.`}
         className="relative min-h-24 flex-1 touch-pan-y rounded-sm"
       >
-        <Scale max={max} />
+        <Scale max={max} format={money ? amount : undefined} />
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full overflow-visible" fill="none" strokeLinejoin="round" strokeLinecap="round">
           <defs><linearGradient id="orders-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={BLUE} stopOpacity=".38" /><stop offset="1" stopColor={BLUE} stopOpacity="0" /></linearGradient></defs>
           {last > 0 && <path d={`${path(now)}L${x(last)} 100L0 100Z`} fill="url(#orders-fill)" />}
@@ -140,8 +142,8 @@ export function OrdersLine({ series, current, previous }: { series: SeriesPoint[
         })()}
         {point && (
           <Tooltip at={x(active!)} title={point.full} rows={[
-            ...(point.orders === null ? [] : [{ color: BLUE, value: String(point.orders), label: current }]),
-            { color: ORANGE, value: String(point.previous), label: previous },
+            ...(point.orders === null ? [] : [{ color: BLUE, value: show(point.orders), label: current }]),
+            { color: ORANGE, value: show(point.previous), label: previous },
           ]} />
         )}
       </div>

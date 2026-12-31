@@ -37,7 +37,7 @@ type NavGroup = { label: string; icon: NavIcon; children: { href: string; label:
 type NavItem = NavLeaf | NavGroup;
 
 /** Pages au fond sombre. */
-const isDark = (path: string) => ["/admin/dashboard", "/admin/commandes", "/admin/produits", "/admin/stocks", "/admin/categories", "/admin/marques", "/admin/clients", "/admin/livraisons", "/admin/paiements"].some((root) => path.startsWith(root));
+const isDark = (path: string) => ["/admin/dashboard", "/admin/commandes", "/admin/produits", "/admin/stocks", "/admin/categories", "/admin/marques", "/admin/clients", "/admin/livraisons", "/admin/paiements", "/admin/statistiques"].some((root) => path.startsWith(root));
 
 const NAV: NavItem[] = [
   { href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
@@ -57,7 +57,7 @@ const NAV: NavItem[] = [
   { href: "/admin/clients", label: "Clients", icon: Users },
   { href: "/admin/livraisons", label: "Livreurs & Tracking", icon: Truck },
   { href: "/admin/paiements", label: "Paiements", icon: CreditCard },
-  { href: "/admin/statistiques", label: "Rapports & Statistiques", icon: BarChart3 },
+  { href: "/admin/statistiques", label: "Rapports", icon: BarChart3 },
   { href: "/admin/avis", label: "Avis clients", icon: Star },
   { href: "/admin/messages", label: "Messages", icon: MessageSquare },
   { href: "/admin/parametres", label: "Paramètres", icon: Settings },
