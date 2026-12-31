@@ -12,6 +12,7 @@ import { adminSetDailyGoal } from "@/lib/supabase/actions";
 import { cn, formatPrice } from "@/lib/utils";
 import { clock, duration, LATE_AFTER_MINUTES, shortDate, type DashboardData, type PeriodData, type PeriodKey, type Priority } from "@/lib/admin/dashboard";
 import { BLUE, DataTable, GabonMap, HourBars, Legend, METHOD_LEGEND, ORANGE, OrdersLine, Sparkline } from "./charts";
+import { amount, CLICKABLE, Figure, Glow, MUTED, SURFACE } from "./ui";
 
 const PERIODS: Record<PeriodKey, { tab: string; of: string; versus: string; current: string; previous: string }> = {
   today: { tab: "Aujourd'hui", of: "du jour", versus: "face à hier, même heure", current: "Aujourd'hui", previous: "Hier" },
@@ -20,15 +21,9 @@ const PERIODS: Record<PeriodKey, { tab: string; of: string; versus: string; curr
 };
 /** La liste des commandes que compte une carte : mêmes statuts, même période. */
 const ordersHref = (status: string, period?: PeriodKey) => `/admin/commandes?statut=${status}${period ? `&periode=${period}` : ""}`;
-const CLICKABLE = "transition hover:-translate-y-0.5 hover:border-white/25 hover:brightness-110";
 const REFRESH_MS = 60_000;
-const MUTED = "text-[#a9b6cc]";
 
-const amount = (value: number) =>
-  value >= 1_000_000 ? `${(value / 1_000_000).toLocaleString("fr-FR", { maximumFractionDigits: value >= 10_000_000 ? 1 : 2 })} M` : Math.round(value).toLocaleString("fr-FR");
 const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
-
-const SURFACE = "rounded-xl border border-white/[.07] bg-linear-to-b from-[#141f38] to-[#0e172a] shadow-lg shadow-black/25";
 
 function Card({ title, action, className, children }: { title: string; action?: ReactNode; className?: string; children: ReactNode }) {
   return (
@@ -39,14 +34,6 @@ function Card({ title, action, className, children }: { title: string; action?: 
       </div>
       {children}
     </section>
-  );
-}
-
-function Figure({ value, unit }: { value: string; unit?: string }) {
-  return (
-    <p className="whitespace-nowrap text-[26px] font-extrabold leading-none tracking-tight text-white @6xl:text-[32px]">
-      {value}{unit && <span className="ml-1 text-[.45em] font-semibold tracking-normal opacity-75">{unit}</span>}
-    </p>
   );
 }
 
@@ -220,7 +207,7 @@ export default function Dashboard({ data }: { data: DashboardData }) {
 
   return (
     <div ref={root} className="@container relative isolate text-[#dfe6f2] fullscreen:overflow-y-auto fullscreen:bg-[#060B18] fullscreen:p-6">
-      <div aria-hidden className="pointer-events-none absolute -inset-x-4 -top-4 -z-10 h-80 bg-[radial-gradient(60%_100%_at_15%_0%,rgb(22_163_74/.16),transparent),radial-gradient(55%_100%_at_90%_0%,rgb(57_135_229/.16),transparent)]" />
+      <Glow />
       <header className="mb-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
         <div className="min-w-0">
           <h1 className="text-xl font-extrabold tracking-tight text-white">Tableau de bord</h1>
