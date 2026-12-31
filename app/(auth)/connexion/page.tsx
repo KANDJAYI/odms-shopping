@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { safeRedirect } from "@/lib/utils/safe-redirect";
 
 const CALLBACK_ERRORS: Record<string, string> = {
+  bloque: "Ce compte est bloqué. Écrivez-nous sur WhatsApp au +241 62 57 37 48.",
   callback: "Ce lien de connexion a expiré ou a déjà servi. Réessayez.",
   google: "La connexion avec Google n'a pas abouti. Réessayez ou utilisez votre email.",
 };

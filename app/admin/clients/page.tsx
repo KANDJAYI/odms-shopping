@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { getAdminProfiles, getCustomerOrderStats } from "@/lib/supabase/queries";
+import { groupCustomers } from "@/lib/admin/customers";
+import { getAdminOrders, getAdminProfiles } from "@/lib/supabase/queries";
 import ClientsContent from "./ClientsContent";
 
-export const metadata: Metadata = { title: "Gestion clients" };
+export const metadata: Metadata = { title: "Clients" };
+
+/** L'heure du serveur : la même au rendu et dans le navigateur. */
+const serverNow = async () => Date.now();
 
 export default async function AdminClientsPage() {
-  const [profiles, stats] = await Promise.all([
-    getAdminProfiles(),
-    getCustomerOrderStats(),
-  ]);
-  const customers = profiles.filter((p) => p.role === "customer");
-  return <ClientsContent customers={customers} stats={stats} />;
+  const [profiles, orders] = await Promise.all([getAdminProfiles(), getAdminOrders()]);
+  return <ClientsContent customers={groupCustomers(profiles, orders).map((g) => g.customer)} now={await serverNow()} />;
 }

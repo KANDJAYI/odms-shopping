@@ -168,6 +168,12 @@ export async function createOrder(
   input: CheckoutInput
 ): Promise<{ order_number: string; error?: undefined } | { error: string }> {
   const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) {
+    const { data: profile } = await supabase.from("profiles").select("is_active").eq("id", user.id).maybeSingle();
+    if (profile?.is_active === false) return { error: "Ce compte est bloqué. Écrivez-nous sur WhatsApp." };
+  }
+
   const { data, error } = await supabase.rpc("create_order", {
     p_customer: input.customer,
     p_address: input.address,

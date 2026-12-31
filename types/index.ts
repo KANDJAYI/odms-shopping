@@ -95,6 +95,7 @@ export interface CartItem {
 
 export interface Order {
   id: string;
+  user_id?: string | null;
   order_number: string;
   customer_name: string;
   customer_email?: string;

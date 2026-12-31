@@ -35,8 +35,14 @@ export async function proxy(request: NextRequest) {
   };
 
   if (!user && !isAuthPage) return redirectTo("/connexion", { redirect: pathname });
-  if (user && isAuthPage) {
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (!user) return response;
+
+  const { data: profile } = await supabase.from("profiles").select("role, is_active").eq("id", user.id).maybeSingle();
+  if (profile?.role === "customer" && profile.is_active === false) {
+    await supabase.auth.signOut({ scope: "local" });
+    return redirectTo("/connexion", { error: "bloque" });
+  }
+  if (isAuthPage) {
     const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
     return redirectTo(isAdmin ? "/admin/dashboard" : "/compte");
   }

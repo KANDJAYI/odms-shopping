@@ -268,30 +268,6 @@ export async function getAdminProfiles(): Promise<Profile[]> {
   return (data ?? []) as Profile[];
 }
 
-/** Un profil par id — pour le détail client admin. */
-export async function getProfileById(id: string): Promise<Profile | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("profiles").select("*").eq("id", id).maybeSingle();
-  if (error) { logError("getProfileById", error); return null; }
-  return data as Profile;
-}
-
-/** Statistiques de commandes agrégées par client (nb de commandes + total dépensé). */
-export async function getCustomerOrderStats(): Promise<Record<string, { count: number; total: number }>> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("orders").select("user_id, total_amount, order_status");
-  if (error) { logError("getCustomerOrderStats", error); return {}; }
-  const stats: Record<string, { count: number; total: number }> = {};
-  for (const o of (data ?? []) as { user_id: string | null; total_amount: number; order_status: string }[]) {
-    if (!o.user_id) continue;
-    if (!stats[o.user_id]) stats[o.user_id] = { count: 0, total: 0 };
-    stats[o.user_id].count += 1;
-    // On ne comptabilise que le CA réellement encaissé (commandes livrées)
-    if (o.order_status === "delivered") stats[o.user_id].total += o.total_amount ?? 0;
-  }
-  return stats;
-}
-
 // ─── ADDRESSES ───────────────────────────────────────────────────────────────
 
 export async function getUserAddresses(userId: string): Promise<Address[]> {
