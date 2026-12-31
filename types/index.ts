@@ -96,6 +96,11 @@ export interface CartItem {
 export interface Order {
   id: string;
   user_id?: string | null;
+  delivery_agent_id?: string | null;
+  /** Problème signalé par le livreur. */
+  delivery_issue?: string | null;
+  /** Suivi client, pendant la livraison. Absent tant que la migration 004 n'est pas installée. */
+  courier?: { name: string; vehicle: string; latitude?: number; longitude?: number; heading?: number | null; seen_at?: string } | null;
   order_number: string;
   customer_name: string;
   customer_email?: string;

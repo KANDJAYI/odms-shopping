@@ -193,7 +193,8 @@ begin
   if not found then return null; end if;
   if not (
     coalesce(v_order.user_id = auth.uid(), false) or public.is_admin()
-    or (v_contact <> '' and lower(v_order.customer_email) = v_contact)
+    -- Sans email enregistré, la comparaison doit donner « faux », jamais « inconnu ».
+    or (v_contact <> '' and coalesce(lower(v_order.customer_email) = v_contact, false))
     or (length(v_digits) >= 8 and right(regexp_replace(v_order.customer_phone, '[^0-9]', '', 'g'), 8) = right(v_digits, 8))
   ) then return null; end if;
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Phone } from "lucide-react";
 import { WhatsAppIcon } from "@/components/icons/brands";
+import LiveDelivery from "@/components/order/LiveDelivery";
 import OrderView from "@/components/order/OrderView";
 import Field from "@/components/ui/Field";
 import { recallContact, rememberOrder } from "@/lib/order-memory";
@@ -24,6 +25,17 @@ export default function SuiviContent() {
   useEffect(() => {
     if (initial) trackOrder(initial, recallContact(initial)).then((r) => setOrder(r.order)).catch(() => {});
   }, [initial]);
+
+  // Relecture régulière : plus rapprochée quand le livreur est en route.
+  const followed = order?.order_number, status = order?.order_status;
+  const known = followed ? recallContact(followed) ?? "" : "";
+  useEffect(() => {
+    if (!followed || !status || ["delivered", "cancelled", "returned"].includes(status)) return;
+    const id = setInterval(() => {
+      if (!document.hidden) trackOrder(followed, known).then((r) => { if (r.order) setOrder(r.order); }).catch(() => {});
+    }, status === "out_for_delivery" ? 12_000 : 60_000);
+    return () => clearInterval(id);
+  }, [followed, status, known]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +65,7 @@ export default function SuiviContent() {
           <button disabled={loading} className="btn btn-primary">{loading ? <Loader2 size={18} className="animate-spin" aria-label="Recherche" /> : "Suivre"}</button>
           {message && <p role="alert" className="md:col-span-3 rounded-xl bg-red-50 text-red-800 px-4 py-3">{message}</p>}
         </form>
-        {order && <><h2 className="title pt-3">Commande {order.order_number}</h2><OrderView order={order} /></>}
+        {order && <><h2 className="title pt-3">Commande {order.order_number}</h2><LiveDelivery order={order} contact={known} /><OrderView order={order} /></>}
         <div className="flex flex-wrap items-center justify-between gap-5 pt-3">
           <p className="text-text-secondary">Vous avez un compte ? <Link href="/compte/commandes" prefetch={false} className="font-medium text-green-deep underline underline-offset-4">Voir toutes mes commandes</Link></p>
           <div className="flex gap-2.5">

@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createClient } from "./server";
 import { createPublicClient } from "./public";
 import { DEFAULT_DELIVERY, type DeliverySettings } from "@/lib/catalog/delivery";
+import type { DeliveryAgent } from "@/lib/delivery/couriers";
 import type { RawDashboard, RawOrder, RawProduct } from "@/lib/admin/dashboard";
 import type {
   Product, Category, Brand, Order, Profile, Address,
@@ -238,6 +239,27 @@ export async function getAdminOrderById(id: string): Promise<Order | null> {
 
   if (error) { logError("getAdminOrderById", error); return null; }
   return data as Order;
+}
+
+/** Livraisons à faire, et celles livrées depuis minuit (heure du Gabon). */
+export async function getDeliveryOrders(midnight: number): Promise<Order[]> {
+  const supabase = await createClient();
+  const columns = "*, items:order_items(id, product_name, product_image_url, quantity, color, size), tracking:order_tracking(status, created_at)";
+  const [active, done] = await Promise.all([
+    supabase.from("orders").select(columns).in("order_status", ["confirmed", "preparing", "shipped", "out_for_delivery"]).order("created_at"),
+    supabase.from("orders").select(columns).eq("order_status", "delivered").gte("updated_at", new Date(midnight).toISOString()).order("updated_at", { ascending: false }),
+  ]);
+  for (const { error } of [active, done]) if (error) logError("getDeliveryOrders", error);
+  const today = ((done.data ?? []) as Order[]).filter((o) => o.tracking?.some((t) => t.status === "delivered" && Date.parse(t.created_at) >= midnight));
+  return [...((active.data ?? []) as Order[]), ...today];
+}
+
+/** null : la table n'existe pas encore (migration 004 non exécutée). */
+export async function getDeliveryAgents(): Promise<DeliveryAgent[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("delivery_agents").select("*").order("created_at");
+  if (error) { if (!["42P01", "PGRST205"].includes(error.code)) logError("getDeliveryAgents", error); return null; }
+  return (data ?? []) as DeliveryAgent[];
 }
 
 // ─── PROFILE ─────────────────────────────────────────────────────────────────

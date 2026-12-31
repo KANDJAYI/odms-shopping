@@ -669,6 +669,70 @@ const STATUS_MESSAGES: Record<string, string> = {
   returned: "Votre commande a été retournée.",
 };
 
+// ─── ADMIN — LIVREURS ────────────────────────────────────────────────────────
+
+type Outcome = { error?: string };
+/** Table ou colonne absente : la migration 004 n'a pas encore été exécutée. */
+const courierError = (error: { code?: string; message: string } | null): Outcome =>
+  !error ? {} : { error: ["42P01", "42703", "PGRST204", "PGRST205"].includes(error.code ?? "") ? "le suivi des livreurs n'est pas encore activé dans la base." : error.message };
+
+export async function adminSaveCourier(input: { id?: string; name: string; phone: string; vehicle: string }): Promise<Outcome> {
+  const supabase = await adminClient();
+  const values = { name: input.name.trim().slice(0, 80), phone: input.phone.trim().slice(0, 30), vehicle: input.vehicle };
+  if (values.name.length < 2) return { error: "indiquez son nom." };
+  if (values.phone.replace(/\D/g, "").length < 8) return { error: "le numéro de téléphone est trop court." };
+  if (!["moto", "voiture", "velo", "pied"].includes(values.vehicle)) return { error: "moyen de transport inconnu." };
+  const { error } = input.id
+    ? await supabase.from("delivery_agents").update(values).eq("id", input.id)
+    : await supabase.from("delivery_agents").insert(values);
+  revalidatePath("/admin/livraisons");
+  return courierError(error);
+}
+
+/** Un livreur désactivé n'ouvre plus sa page et disparaît de la carte. */
+export async function adminSetCourierActive(id: string, is_active: boolean): Promise<Outcome> {
+  const supabase = await adminClient();
+  const { error } = await supabase.from("delivery_agents")
+    .update({ is_active, ...(is_active ? {} : { online: false, latitude: null, longitude: null }) }).eq("id", id);
+  revalidatePath("/admin/livraisons");
+  return courierError(error);
+}
+
+/** L'ancien lien cesse aussitôt de fonctionner. */
+export async function adminRenewCourierLink(id: string): Promise<Outcome> {
+  const supabase = await adminClient();
+  const token = (crypto.randomUUID() + crypto.randomUUID()).replaceAll("-", "");
+  const { error } = await supabase.from("delivery_agents").update({ token, online: false, latitude: null, longitude: null }).eq("id", id);
+  revalidatePath("/admin/livraisons");
+  return courierError(error);
+}
+
+export async function adminDeleteCourier(id: string): Promise<Outcome> {
+  const supabase = await adminClient();
+  const { error } = await supabase.from("delivery_agents").delete().eq("id", id);
+  revalidatePath("/admin/livraisons");
+  return courierError(error);
+}
+
+/** Confie des commandes à un livreur ; null les lui retire. */
+export async function adminAssignOrders(orderIds: string[], courierId: string | null): Promise<Outcome> {
+  if (!orderIds.length) return {};
+  const supabase = await adminClient();
+  const { error } = await supabase.from("orders")
+    .update({ delivery_agent_id: courierId, delivery_issue: null, updated_at: new Date().toISOString() }).in("id", orderIds.slice(0, 200));
+  revalidatePath("/admin/livraisons");
+  return courierError(error);
+}
+
+export async function adminSetOrderPosition(id: string, latitude: number, longitude: number): Promise<Outcome> {
+  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) return { error: "position invalide." };
+  const supabase = await adminClient();
+  const { error } = await supabase.from("orders")
+    .update({ delivery_latitude: latitude, delivery_longitude: longitude, updated_at: new Date().toISOString() }).eq("id", id);
+  revalidatePath("/admin/livraisons");
+  return error ? { error: error.message } : {};
+}
+
 // ─── ADMIN — SETTINGS ────────────────────────────────────────────────────────
 
 export async function adminUpdateSettings(formData: FormData) {

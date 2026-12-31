@@ -22,6 +22,8 @@ export function mapCity(input: string): string | null {
   return NEAR_LIBREVILLE.has(wanted) ? "Libreville" : BY_KEY.get(wanted) ?? null;
 }
 
+export const cityLatLng = (name: string): [number, number] => CITIES[name];
+
 export function cityPosition(name: string): { x: number; y: number } {
   const [lat, lng] = CITIES[name];
   return { x: (lng - 8.65) * SCALE, y: (2.4 - lat) * SCALE };
