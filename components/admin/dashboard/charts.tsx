@@ -3,7 +3,9 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { cityPosition, GABON_PATH, GABON_VIEWBOX } from "@/lib/admin/gabon";
 import type { HourSlot, PeriodData, SeriesPoint } from "@/lib/admin/dashboard";
+import type { DaySlot } from "@/lib/admin/payments";
 import { cn } from "@/lib/utils";
+import { amount } from "./ui";
 
 /** Séries validées sur la carte #101A2E, daltonisme compris. */
 export const BLUE = "#3987e5", ORANGE = "#d95926", GREEN = "#199e70";
@@ -94,12 +96,12 @@ export function Legend({ items, line }: { items: [string, string][]; line?: bool
   );
 }
 
-function Scale({ max }: { max: number }) {
+function Scale({ max, format = String }: { max: number; format?: (value: number) => string }) {
   return (
     <>
       {[1, 0.5, 0].map((part) => (
         <div key={part} className="pointer-events-none absolute inset-x-0 border-t border-white/8" style={{ top: `${(1 - part) * 100}%` }}>
-          <span className="absolute right-full -translate-y-1/2 pr-2 text-[11px] tabular-nums text-[#8b9ab3]">{max * part}</span>
+          <span className="absolute right-full -translate-y-1/2 whitespace-nowrap pr-2 text-[11px] tabular-nums text-[#8b9ab3]">{format(max * part)}</span>
         </div>
       ))}
     </>
@@ -155,21 +157,19 @@ export function OrdersLine({ series, current, previous }: { series: SeriesPoint[
 const METHODS = [["cash", BLUE, "Espèces"], ["airtel", ORANGE, "Airtel Money"], ["moov", GREEN, "Moov Money"]] as const;
 export const METHOD_LEGEND = METHODS.map(([, color, label]): [string, string] => [color, label]);
 
-export function HourBars({ hours }: { hours: HourSlot[] }) {
-  const { active, pick, keyboard } = usePicker(hours.length);
-  const total = (h: HourSlot) => h.cash + h.airtel + h.moov;
-  const max = niceMax(Math.max(...hours.map(total)));
+type Stack = { full: string; cash: number; airtel: number; moov: number };
+/** Barres empilées par moyen de paiement. */
+function MethodBars({ slots, label, unit, wide, ticks }: { slots: Stack[]; label: string; unit?: string; wide?: boolean; ticks: (i: number) => string }) {
+  const { active, pick, keyboard } = usePicker(slots.length);
+  const sum = (s: Stack) => s.cash + s.airtel + s.moov, max = niceMax(Math.max(...slots.map(sum)));
+  const show = (value: number) => (unit ? `${value.toLocaleString("fr-FR")} ${unit}` : String(value));
   return (
-    <div className="flex min-h-36 flex-1 flex-col pl-6">
-      <div
-        {...keyboard} role="img" onPointerMove={(e) => pick(e, "band")} onPointerDown={(e) => pick(e, "band")}
-        aria-label="Commandes par tranche de deux heures et par moyen de paiement. Flèches gauche et droite pour lire chaque tranche."
-        className="relative min-h-24 flex-1 touch-pan-y rounded-sm"
-      >
-        <Scale max={max} />
+    <div className={cn("flex min-h-36 flex-1 flex-col", wide ? "pl-12" : "pl-6")}>
+      <div {...keyboard} role="img" onPointerMove={(e) => pick(e, "band")} onPointerDown={(e) => pick(e, "band")} aria-label={label} className="relative min-h-24 flex-1 touch-pan-y rounded-sm">
+        <Scale max={max} format={unit ? amount : undefined} />
         <div className="absolute inset-0 flex">
-          {hours.map((slot, i) => (
-            <div key={slot.label} className={cn("flex h-full flex-1 flex-col-reverse items-center gap-0.5 transition-opacity", active !== null && active !== i && "opacity-45")}>
+          {slots.map((slot, i) => (
+            <div key={slot.full} className={cn("flex h-full flex-1 flex-col-reverse items-center gap-0.5 transition-opacity", active !== null && active !== i && "opacity-45")}>
               {METHODS.filter(([key]) => slot[key] > 0).map(([key, color], n, shown) => (
                 <span key={key} className={cn("w-[62%] max-w-4 transition-[height] duration-500", n === shown.length - 1 && "rounded-t-sm")} style={{ height: `${(slot[key] / max) * 100}%`, background: color }} />
               ))}
@@ -177,16 +177,25 @@ export function HourBars({ hours }: { hours: HourSlot[] }) {
           ))}
         </div>
         {active !== null && (
-          <Tooltip at={((active + 0.5) / hours.length) * 100} title={hours[active].label}
-            rows={METHODS.map(([key, color, label]) => ({ color, value: String(hours[active][key]), label }))} />
+          <Tooltip at={((active + 0.5) / slots.length) * 100} title={slots[active].full}
+            rows={[...METHODS.map(([key, color, name]) => ({ color, value: show(slots[active][key]), label: name })), ...(unit ? [{ value: show(sum(slots[active])), label: "en tout" }] : [])]} />
         )}
       </div>
       <div className="mt-2 flex text-[11px] text-[#8b9ab3]">
-        {hours.map((slot, i) => <span key={slot.label} className="flex-1 whitespace-nowrap">{i % 3 === 0 ? `${i * 2} h` : ""}</span>)}
+        {slots.map((slot, i) => <span key={slot.full} className={cn("flex w-0 flex-1 whitespace-nowrap", i === slots.length - 1 && "justify-end")}>{ticks(i)}</span>)}
       </div>
     </div>
   );
 }
+
+export const HourBars = ({ hours }: { hours: HourSlot[] }) => (
+  <MethodBars slots={hours.map((h) => ({ ...h, full: h.label }))} ticks={(i) => (i % 3 === 0 ? `${i * 2} h` : "")}
+    label="Commandes par tranche de deux heures et par moyen de paiement. Flèches gauche et droite pour lire chaque tranche." />
+);
+export const MoneyBars = ({ days }: { days: DaySlot[] }) => (
+  <MethodBars wide unit="FCFA" slots={days} ticks={(i) => ((days.length - 1 - i) % 7 === 0 ? days[i].label : "")}
+    label="Argent encaissé par jour et par moyen de paiement. Flèches gauche et droite pour lire chaque jour." />
+);
 
 export function GabonMap({ cities }: { cities: PeriodData["cities"] }) {
   const [active, setActive] = useState<string | null>(null);

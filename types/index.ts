@@ -198,7 +198,7 @@ export interface Payment {
   reference?: string;
   paid_at?: string;
   created_at: string;
-  order?: Pick<Order, "id" | "order_number" | "customer_name" | "order_status">;
+  order?: Pick<Order, "id" | "order_number" | "customer_name" | "customer_phone" | "delivery_city" | "order_status" | "delivery_agent_id">;
 }
 
 export interface ContactMessage {

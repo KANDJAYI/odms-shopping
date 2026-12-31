@@ -37,7 +37,7 @@ type NavGroup = { label: string; icon: NavIcon; children: { href: string; label:
 type NavItem = NavLeaf | NavGroup;
 
 /** Pages au fond sombre. */
-const isDark = (path: string) => ["/admin/dashboard", "/admin/commandes", "/admin/produits", "/admin/stocks", "/admin/categories", "/admin/marques", "/admin/clients", "/admin/livraisons"].some((root) => path.startsWith(root));
+const isDark = (path: string) => ["/admin/dashboard", "/admin/commandes", "/admin/produits", "/admin/stocks", "/admin/categories", "/admin/marques", "/admin/clients", "/admin/livraisons", "/admin/paiements"].some((root) => path.startsWith(root));
 
 const NAV: NavItem[] = [
   { href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard },

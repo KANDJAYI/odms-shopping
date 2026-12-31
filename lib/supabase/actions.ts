@@ -3,7 +3,7 @@
 import { createClient } from "./server";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import type { Order, Product } from "@/types";
+import type { Order, PaymentStatus, Product } from "@/types";
 import { getProducts } from "./queries";
 import { redirect } from "next/navigation";
 import { slugify } from "@/lib/utils";
@@ -636,9 +636,10 @@ export async function adminUpdatePaymentStatus(id: string, status: string) {
   if (error) return { error: error.message };
 
   // Synchronise la ligne de paiement liée si elle existe
-  await supabase.from("payments")
-    .update({ status, paid_at: status === "paid" ? new Date().toISOString() : null })
+  const { error: failed } = await supabase.from("payments")
+    .update({ status, ...(status === "paid" ? { paid_at: new Date().toISOString() } : status !== "refunded" && { paid_at: null }) })
     .eq("order_id", id);
+  if (failed) return { error: failed.message };
 
   revalidatePath("/admin/commandes");
   revalidatePath(`/admin/commandes/${id}`);
@@ -792,27 +793,30 @@ export async function adminDeleteReview(id: string) {
 
 // ─── ADMIN — PAYMENTS (table) ─────────────────────────────────────────────────
 
-export async function adminUpdatePayment(id: string, status: string) {
-  const supabase = await adminClient();
-  const { data: payment, error } = await supabase
-    .from("payments")
-    .update({ status, paid_at: status === "paid" ? new Date().toISOString() : null })
-    .eq("id", id)
-    .select("order_id")
-    .single();
-
+/** Change le statut ou la référence de paiements, et garde les commandes liées d'accord. */
+export async function adminSavePayments(ids: string[], change: { status?: PaymentStatus; reference?: string }): Promise<Outcome> {
+  if (!ids.length) return {};
+  if (ids.length > 200) return { error: "200 paiements au plus à la fois." };
+  const supabase = await adminClient(), { status, reference } = change;
+  if (status && !["pending", "paid", "failed", "refunded", "cash_on_delivery"].includes(status)) return { error: "statut inconnu." };
+  const { data, error } = await supabase.from("payments").update({
+    ...(status && { status }),
+    // Un remboursement garde la date où l'argent était arrivé.
+    ...(status && status !== "paid" && status !== "refunded" && { paid_at: null }),
+    ...(reference !== undefined && { reference: reference.trim().slice(0, 80) || null }),
+  }).in("id", ids).select("order_id");
   if (error) return { error: error.message };
 
-  // Synchronise le statut de paiement de la commande liée
-  if (payment?.order_id) {
-    await supabase.from("orders")
-      .update({ payment_status: status, updated_at: new Date().toISOString() })
-      .eq("id", payment.order_id);
+  if (status) {
+    const orders = (data ?? []).flatMap((p: { order_id: string | null }) => p.order_id ?? []);
+    const [dated, linked] = await Promise.all([
+      status === "paid" ? supabase.from("payments").update({ paid_at: new Date().toISOString() }).in("id", ids).is("paid_at", null) : { error: null },
+      orders.length ? supabase.from("orders").update({ payment_status: status, updated_at: new Date().toISOString() }).in("id", orders) : { error: null },
+    ]);
+    if (dated.error ?? linked.error) return { error: "le paiement est enregistré, mais pas la commande. Réessayez." };
   }
-
-  revalidatePath("/admin/paiements");
-  revalidatePath("/admin/commandes");
-  return { success: true };
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
 // ─── ADMIN — STOCK ────────────────────────────────────────────────────────────

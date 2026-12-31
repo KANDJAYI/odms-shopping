@@ -394,18 +394,17 @@ export async function getAdminReviews(): Promise<Review[]> {
 
 // ─── PAYMENTS (admin) ─────────────────────────────────────────────────────────
 
-export async function getAdminPayments(): Promise<Payment[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("payments")
-    .select(`
-      *,
-      order:orders(id, order_number, customer_name, order_status)
-    `)
-    .order("created_at", { ascending: false });
-
-  if (error) { logError("getAdminPayments", error); return []; }
-  return (data ?? []) as Payment[];
+/** Tous les paiements, ou null si la lecture échoue : un total faux serait pire qu'un message. */
+export async function getAdminPayments(): Promise<Payment[] | null> {
+  const supabase = await createClient(), all: Payment[] = [], size = 1000;
+  // La base renvoie 1000 lignes au plus par lecture.
+  for (;;) {
+    const { data, error } = await supabase.from("payments").select("*, order:orders(*)")
+      .order("created_at", { ascending: false }).order("id").range(all.length, all.length + size - 1);
+    if (error) { logError("getAdminPayments", error); return null; }
+    all.push(...(data as Payment[]));
+    if (data.length < size) return all;
+  }
 }
 
 // ─── CONTACT MESSAGES (admin) ─────────────────────────────────────────────────

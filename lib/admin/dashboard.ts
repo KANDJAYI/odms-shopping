@@ -188,7 +188,7 @@ export function buildDashboard(raw: RawDashboard): DashboardData {
     });
   }
   const unpaid = raw.orders.filter((o) => isSale(o) && o.payment_method !== "cash_on_delivery" && o.payment_status === "pending");
-  if (unpaid.length) priorities.push({ id: "paid", level: "warning", title: `Encaisser ${plural(unpaid.length, "paiement mobile", "paiements mobiles")}`, detail: "Airtel Money et Moov Money en attente", href: "/admin/paiements" });
+  if (unpaid.length) priorities.push({ id: "paid", level: "warning", title: `Encaisser ${plural(unpaid.length, "paiement mobile", "paiements mobiles")}`, detail: "Airtel Money et Moov Money en attente", href: "/admin/paiements?voir=check" });
   if (raw.unreadMessages) priorities.push({ id: "messages", level: "info", title: `Répondre à ${plural(raw.unreadMessages, "message", "messages")}`, detail: "Envoyés depuis la page Contact", href: "/admin/messages" });
   if (raw.pendingReviews) priorities.push({ id: "reviews", level: "info", title: `Relire ${plural(raw.pendingReviews, "avis client", "avis clients")}`, detail: "Invisibles tant qu'ils ne sont pas validés", href: "/admin/avis" });
 
